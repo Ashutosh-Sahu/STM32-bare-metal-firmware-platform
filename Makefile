@@ -27,8 +27,11 @@ C_SRCS := \
     Drivers/gpio/gpio.c \
     Drivers/systick/systick.c \
     Drivers/exti/exti.c \
+    Drivers/timer/timer_periodic.c \
     Application/button/button.c \
-    Utils/debounce/debounce.c
+    Utils/debounce/debounce.c \
+    Utils/soft_timer/soft_timer.c \
+    Utils/timer_calc/timer_calc.c
 
 ASM_SRCS := Core/startup/startup_stm32f030x8.s
 
@@ -38,9 +41,12 @@ INCLUDES := \
     -IDrivers/gpio \
     -IDrivers/systick \
     -IDrivers/exti \
+    -IDrivers/timer \
     -IApplication/button \
     -IUtils/time_utils \
     -IUtils/debounce \
+    -IUtils/soft_timer \
+    -IUtils/timer_calc \
     -IVendor/CMSIS/Core/Include \
     -IVendor/CMSIS/Device/ST/STM32F0xx/Include
 

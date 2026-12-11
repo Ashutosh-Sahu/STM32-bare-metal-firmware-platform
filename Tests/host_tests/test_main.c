@@ -11,11 +11,15 @@ int g_current_failed = 0;
 
 void run_time_utils_tests(void);
 void run_debounce_tests(void);
+void run_soft_timer_tests(void);
+void run_timer_calc_tests(void);
 
 int main(void)
 {
     run_time_utils_tests();
     run_debounce_tests();
+    run_soft_timer_tests();
+    run_timer_calc_tests();
 
     printf("\n%d tests, %d passed, %d failed\n",
            g_tests_run, g_tests_run - g_tests_failed, g_tests_failed);

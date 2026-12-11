@@ -149,6 +149,13 @@ uint32_t rcc_get_pclk_hz(void)
     return rcc_get_hclk_hz() >> s_apb_shift[ppre];
 }
 
+uint32_t rcc_get_timer_clk_hz(void)
+{
+    const uint32_t ppre = (RCC->CFGR & RCC_CFGR_PPRE) >> RCC_CFGR_PPRE_Pos;
+    const uint32_t pclk = rcc_get_pclk_hz();
+    return (s_apb_shift[ppre] == 0U) ? pclk : (2U * pclk);
+}
+
 /* Return a pointer to the enable register for a bus, or NULL. */
 static volatile uint32_t *rcc_enable_reg(rcc_bus_t bus)
 {

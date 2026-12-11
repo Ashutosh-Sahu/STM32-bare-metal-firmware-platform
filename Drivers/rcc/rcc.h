@@ -47,6 +47,12 @@ uint32_t rcc_get_hclk_hz(void);
 uint32_t rcc_get_pclk_hz(void);
 
 /**
+ * @brief  Clock fed to the APB timers (TIM1/3/6/14/15/16/17).
+ *         RM0360: equals PCLK when the APB prescaler is 1, else 2 x PCLK.
+ */
+uint32_t rcc_get_timer_clk_hz(void);
+
+/**
  * @brief  Enable a peripheral clock.
  * @param  bus   Bus register holding the enable bit.
  * @param  mask  CMSIS enable mask, e.g. RCC_APB1ENR_USART2EN.
