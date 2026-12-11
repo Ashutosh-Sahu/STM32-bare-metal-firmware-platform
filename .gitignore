@@ -1,0 +1,30 @@
+# Build output
+build/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+
+# Host test binaries
+Tests/host_tests/bin/
+
+# STM32CubeIDE / Eclipse workspace and launch files
+Debug/
+Release/
+.metadata/
+.settings/
+*.launch
+
+# Editors / OS
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Never commit secrets
+.env
+*.pem
+*.key

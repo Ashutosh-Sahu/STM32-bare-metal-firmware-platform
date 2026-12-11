@@ -1,2 +1,33 @@
-# STM32-bare-metal-firmware-platform
-a firmware interface for Nucleo-F030R8 development board.
+# STM32 Bare-Metal Firmware Development Platform
+
+**Register-level peripheral drivers, interrupt-driven communication and
+real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
+
+> 🚧 Work in progress. A full README with architecture diagrams, command
+> reference and test reports will be added as the project is completed.
+
+- No STM32 HAL / LL drivers: all peripheral configuration is written at register level.
+- Uses only ST/Arm CMSIS headers and the ST startup file (see `Vendor/`).
+- No RTOS, no dynamic memory allocation.
+- Needs only the NUCLEO-F030R8 board: no extra hardware.
+
+## Status
+
+| Module | Builds | Hardware-verified |
+|--------|--------|-------------------|
+| RCC: 48 MHz from HSI/2 × 12 PLL | ✅ | ⏳ pending |
+| GPIO driver: LED LD2 on PA5 | ✅ | ⏳ pending |
+
+## Build
+
+```sh
+make          # needs arm-none-eabi-gcc; outputs build/firmware.{elf,bin,hex}
+make size
+```
+
+Flashing: copy `build/firmware.bin` onto the board's `NODE_F030R8` USB drive.
+See `Tests/hardware_tests/HARDWARE_CHECKLIST.md`.
+
+## License
+
+MIT for project code. Vendor files keep their Apache-2.0 licenses (see `LICENSE`).
