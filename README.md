@@ -15,14 +15,18 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 
 | Module | Builds | Hardware-verified |
 |--------|--------|-------------------|
-| RCC: 48 MHz from HSI/2 × 12 PLL | ✅ | ⏳ pending |
-| GPIO driver: LED LD2 on PA5 | ✅ | ⏳ pending |
+| RCC: 48 MHz from HSI/2 × 12 PLL | ✅ | ✅ LED timing (HW-01/02) |
+| GPIO driver: LED LD2 on PA5 | ✅ | ✅ HW-01 |
+| SysTick 1 ms timebase | ✅ | ⏳ pending |
+| EXTI driver + debounced button B1 (PC13) | ✅ | ⏳ pending |
+| Host unit tests (debounce, wrap-safe time) | ✅ 13/13 pass | n/a |
 
 ## Build
 
 ```sh
 make          # needs arm-none-eabi-gcc; outputs build/firmware.{elf,bin,hex}
 make size
+make test     # host unit tests (native gcc + ASan/UBSan)
 ```
 
 Flashing: copy `build/firmware.bin` onto the board's `NODE_F030R8` USB drive.

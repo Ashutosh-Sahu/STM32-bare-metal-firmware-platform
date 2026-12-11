@@ -2,51 +2,59 @@
  * @file    main.c
  * @brief   Application entry point.
  *
- * Milestone 1 (Day 1): clock + GPIO bring-up test.
- *   - LED LD2 toggles every 500 ms (1 Hz blink) when SYSCLK = 48 MHz.
- *   - LED toggles every 100 ms (fast 5 Hz blink) if the clock setup failed
- *     and the MCU fell back to HSI 8 MHz.
+ * Milestone 2 (Day 2): EXTI button input with software debouncing.
+ *   - Each debounced press of B1 toggles LD2 exactly once.
+ *   - If the 48 MHz clock setup failed, LD2 blinks fast (100 ms) instead,
+ *     as a visible fault indicator.
  *
- * NOTE: day1_delay_ms() is a TEMPORARY polled SysTick delay used only for
- * this bring-up test. It is replaced by the interrupt-driven, non-blocking
- * SysTick timebase in the Day 3 milestone.
+ * The main loop is non-blocking: it never waits, it only reacts to the
+ * millisecond tick and to flags set by interrupts.
  */
 #include <stdint.h>
 #include "stm32f0xx.h"
 #include "board.h"
 #include "system_init.h"
 #include "gpio.h"
+#include "systick.h"
+#include "button.h"
+#include "time_utils.h"
 
-#define BLINK_OK_HALF_PERIOD_MS     500U
-#define BLINK_FAIL_HALF_PERIOD_MS   100U
+#define TICK_HZ                     1000U
+#define FAULT_BLINK_HALF_PERIOD_MS  100U
 
-/* Temporary: busy-wait using SysTick's COUNTFLAG (1 ms per reload). */
-static void day1_delay_ms(uint32_t ms)
+/* Clock fault: no application, just a visible non-blocking fast blink. */
+static void fault_blink_forever(void)
 {
-    SysTick->CTRL = 0U;
-    SysTick->LOAD = (SystemCoreClock / 1000U) - 1U;   /* 1 ms period, CPU clock source */
-    SysTick->VAL  = 0U;
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+    uint32_t last_ms = systick_get_ms();
 
-    while (ms > 0U)
+    for (;;)
     {
-        if ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) != 0U)   /* reading clears the flag */
+        const uint32_t now = systick_get_ms();
+        if (time_has_elapsed(now, last_ms, FAULT_BLINK_HALF_PERIOD_MS))
         {
-            ms--;
+            last_ms = now;
+            gpio_toggle(BOARD_LED_PORT, BOARD_LED_PIN);
         }
     }
-    SysTick->CTRL = 0U;
 }
 
 int main(void)
 {
     (void)system_init();
+    (void)systick_init(SystemCoreClock, TICK_HZ);
 
-    const uint32_t half_period_ms = system_clock_ok() ? BLINK_OK_HALF_PERIOD_MS
-                                                      : BLINK_FAIL_HALF_PERIOD_MS;
+    if (!system_clock_ok())
+    {
+        fault_blink_forever();
+    }
+
+    (void)button_init(systick_get_ms());
+
     for (;;)
     {
-        gpio_toggle(BOARD_LED_PORT, BOARD_LED_PIN);
-        day1_delay_ms(half_period_ms);
+        if (button_process(systick_get_ms()) == BUTTON_EVENT_PRESSED)
+        {
+            gpio_toggle(BOARD_LED_PORT, BOARD_LED_PIN);
+        }
     }
 }

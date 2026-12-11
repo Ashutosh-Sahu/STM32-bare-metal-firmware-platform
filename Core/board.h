@@ -8,7 +8,8 @@
  *  Resource         MCU pin   Notes
  *  ---------------  --------  ------------------------------------------
  *  LD2 user LED     PA5       Active high (Arduino D13)
- *  B1 user button   PC13      Polarity confirmed against MB1136 schematic on Day 2
+ *  B1 user button   PC13      Active low: board pull-up R30 4.7k, RC filter
+ *                             R29/C15 (MB1136 schematic). No MCU pull needed.
  *  VCP TX           PA2       USART2_TX, AF1, wired to ST-LINK by default
  *  VCP RX           PA3       USART2_RX, AF1, wired to ST-LINK by default
  */
@@ -24,6 +25,7 @@
 /* User push-button B1 */
 #define BOARD_BUTTON_PORT       GPIOC
 #define BOARD_BUTTON_PIN        13U
+#define BOARD_BUTTON_ACTIVE_LOW 1       /* Pin reads 0 while pressed */
 
 /* ST-LINK Virtual COM Port (USART2) */
 #define BOARD_VCP_TX_PORT       GPIOA

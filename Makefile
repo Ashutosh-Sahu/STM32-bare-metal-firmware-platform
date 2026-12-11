@@ -24,7 +24,11 @@ C_SRCS := \
     Core/main.c \
     Core/system_init.c \
     Drivers/rcc/rcc.c \
-    Drivers/gpio/gpio.c
+    Drivers/gpio/gpio.c \
+    Drivers/systick/systick.c \
+    Drivers/exti/exti.c \
+    Application/button/button.c \
+    Utils/debounce/debounce.c
 
 ASM_SRCS := Core/startup/startup_stm32f030x8.s
 
@@ -32,6 +36,11 @@ INCLUDES := \
     -ICore \
     -IDrivers/rcc \
     -IDrivers/gpio \
+    -IDrivers/systick \
+    -IDrivers/exti \
+    -IApplication/button \
+    -IUtils/time_utils \
+    -IUtils/debounce \
     -IVendor/CMSIS/Core/Include \
     -IVendor/CMSIS/Device/ST/STM32F0xx/Include
 
@@ -55,16 +64,25 @@ DEPS := $(OBJS:.o=.d)
 
 all: $(BUILD)/$(TARGET).elf $(BUILD)/$(TARGET).bin $(BUILD)/$(TARGET).hex size
 
+# Set V=1 to see full compiler command lines.
+V ?= 0
+ifeq ($(V),0)
+Q := @
+endif
+
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	@echo "  CC    $<"
+	$(Q)$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: %.s
 	@mkdir -p $(dir $@)
-	$(CC) $(ASFLAGS) -c $< -o $@
+	@echo "  AS    $<"
+	$(Q)$(CC) $(ASFLAGS) -c $< -o $@
 
 $(BUILD)/$(TARGET).elf: $(OBJS) $(LDSCRIPT)
-	$(CC) $(OBJS) $(LDFLAGS) -o $@
+	@echo "  LD    $@"
+	$(Q)$(CC) $(OBJS) $(LDFLAGS) -o $@
 
 $(BUILD)/$(TARGET).bin: $(BUILD)/$(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
@@ -75,11 +93,11 @@ $(BUILD)/$(TARGET).hex: $(BUILD)/$(TARGET).elf
 size: $(BUILD)/$(TARGET).elf
 	$(SIZE) --format=berkeley $<
 
-# Host unit tests (added from the Day 3 milestone onwards).
+# Host unit tests: pure-C modules compiled with the native gcc.
 test:
 	@if [ -f Tests/host_tests/Makefile ]; then \
 	    $(MAKE) --no-print-directory -C Tests/host_tests; \
-	else echo "No host tests yet (first suite arrives with the Day 3 milestone)."; fi
+	else echo "No host tests found."; fi
 
 clean:
 	rm -rf $(BUILD)
