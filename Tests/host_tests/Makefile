@@ -7,13 +7,15 @@ CFLAGS := -std=c11 -Wall -Wextra -Werror -Wshadow -g -O1 \
           -fsanitize=address,undefined -fno-omit-frame-pointer \
           -I. -I$(ROOT)/Core -I$(ROOT)/Utils/time_utils -I$(ROOT)/Utils/debounce \
           -I$(ROOT)/Utils/soft_timer -I$(ROOT)/Utils/timer_calc \
-          -I$(ROOT)/Utils/uart_baud -I$(ROOT)/Utils/fmt -I$(ROOT)/Utils/ring_buffer
+          -I$(ROOT)/Utils/uart_baud -I$(ROOT)/Utils/fmt -I$(ROOT)/Utils/ring_buffer -I$(ROOT)/Utils/cli_core
 
 SRCS := test_main.c test_time_utils.c test_debounce.c test_soft_timer.c test_timer_calc.c \
-        test_uart_baud.c test_fmt.c test_ring_buffer.c \
+        test_uart_baud.c test_fmt.c test_ring_buffer.c test_cli.c \
         $(ROOT)/Utils/debounce/debounce.c $(ROOT)/Utils/soft_timer/soft_timer.c \
         $(ROOT)/Utils/timer_calc/timer_calc.c $(ROOT)/Utils/uart_baud/uart_baud.c \
-        $(ROOT)/Utils/fmt/fmt.c $(ROOT)/Utils/ring_buffer/ring_buffer.c
+        $(ROOT)/Utils/fmt/fmt.c $(ROOT)/Utils/ring_buffer/ring_buffer.c \
+        $(ROOT)/Utils/cli_core/cli_line.c $(ROOT)/Utils/cli_core/cli_parse.c \
+        $(ROOT)/Utils/cli_core/cli_dispatch.c
 
 .PHONY: run clean
 run: $(BIN)

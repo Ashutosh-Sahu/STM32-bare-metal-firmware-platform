@@ -14,7 +14,8 @@
 /* CMSIS-required global: core clock in Hz. Reset value = HSI. */
 uint32_t SystemCoreClock = BOARD_HSI_HZ;
 
-static bool s_clock_ok = false;
+static bool     s_clock_ok    = false;
+static uint32_t s_reset_flags = 0U;
 
 /* CMSIS hook called from Reset_Handler. Runs from HSI after reset;
  * nothing to do here on purpose (see file comment). */
@@ -39,6 +40,9 @@ void SystemCoreClockUpdate(void)
 fw_status_t system_init(void)
 {
     fw_status_t result = FW_OK;
+
+    /* 0. Why did we reset? Read and clear the flags before anything else. */
+    s_reset_flags = rcc_take_reset_flags();
 
     /* 1. Clock tree. Verify with the live registers, not just the return code. */
     const fw_status_t clk = rcc_clock_init_48mhz();
@@ -73,4 +77,9 @@ fw_status_t system_init(void)
 bool system_clock_ok(void)
 {
     return s_clock_ok;
+}
+
+uint32_t system_reset_flags(void)
+{
+    return s_reset_flags;
 }

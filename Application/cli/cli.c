@@ -1,0 +1,350 @@
+/**
+ * @file    cli.c
+ * @brief   Command table and handlers for the UART CLI (see cli.h).
+ */
+#include <stdbool.h>
+#include <stddef.h>
+#include "cli.h"
+#include "stm32f0xx.h"
+#include "version.h"
+#include "system_init.h"
+#include "rcc.h"
+#include "systick.h"
+#include "timer_periodic.h"
+#include "usart.h"
+#include "console.h"
+#include "button.h"
+#include "led_control.h"
+#include "cli_line.h"
+#include "cli_parse.h"
+#include "cli_dispatch.h"
+#include "soft_timer.h"
+#include "fmt.h"
+
+#define CLI_PROMPT              "> "
+#define CLI_MAX_CHARS_PER_CALL  32U     /* bound the work done per main-loop pass */
+#define CLI_RXPAUSE_MS          5000U
+
+static cli_line_t   s_line;
+static soft_timer_t s_rxpause;          /* running = not reading RX (test hook) */
+static uint32_t     s_now_ms;           /* time of the current cli_service() call */
+
+/* ------------------------------------------------------------------------
+ *  Output helpers
+ * ---------------------------------------------------------------------- */
+
+static void print_pad(const char *s, uint32_t width)
+{
+    uint32_t n = 0U;
+    console_write(s);
+    while (s[n] != '\0') { n++; }
+    while (n < width) { console_put_char(' '); n++; }
+}
+
+static void print_u32_pad(uint32_t value, uint32_t width)
+{
+    char buf[FMT_U32_DEC_MAX_LEN + 1U];
+    (void)fmt_u32_dec_pad(buf, sizeof(buf), value, width);
+    console_write(buf);
+}
+
+static void print_uptime(uint32_t ms)
+{
+    const uint32_t s = ms / 1000U;
+    console_write_u32(ms);
+    console_write(" ms (");
+    console_write_u32(s / 86400U);
+    console_write("d ");
+    print_u32_pad((s / 3600U) % 24U, 2U);
+    console_put_char(':');
+    print_u32_pad((s / 60U) % 60U, 2U);
+    console_put_char(':');
+    print_u32_pad(s % 60U, 2U);
+    console_put_char('.');
+    print_u32_pad(ms % 1000U, 3U);
+    console_writeln(")");
+}
+
+static void print_reset_cause(uint32_t flags)
+{
+    if (flags == 0U)                        { console_write(" none recorded"); }
+    if ((flags & RCC_CSR_PORRSTF) != 0U)    { console_write(" POWER-ON"); }
+    if ((flags & RCC_CSR_PINRSTF) != 0U)    { console_write(" NRST-PIN"); }
+    if ((flags & RCC_CSR_SFTRSTF) != 0U)    { console_write(" SOFTWARE"); }
+    if ((flags & RCC_CSR_IWDGRSTF) != 0U)   { console_write(" IWDG"); }
+    if ((flags & RCC_CSR_WWDGRSTF) != 0U)   { console_write(" WWDG"); }
+    if ((flags & RCC_CSR_LPWRRSTF) != 0U)   { console_write(" LOW-POWER"); }
+    if ((flags & RCC_CSR_OBLRSTF) != 0U)    { console_write(" OPTION-BYTE"); }
+    console_write(" (");
+    console_write_hex(flags);
+    console_writeln(")");
+}
+
+/* ------------------------------------------------------------------------
+ *  Command handlers
+ * ---------------------------------------------------------------------- */
+
+static cli_result_t cmd_help(int argc, char *argv[]);
+static cli_result_t cmd_version(int argc, char *argv[]);
+static cli_result_t cmd_uptime(int argc, char *argv[]);
+static cli_result_t cmd_status(int argc, char *argv[]);
+static cli_result_t cmd_led(int argc, char *argv[]);
+static cli_result_t cmd_button(int argc, char *argv[]);
+static cli_result_t cmd_rxpause(int argc, char *argv[]);
+static cli_result_t cmd_reboot(int argc, char *argv[]);
+
+static const cli_command_t s_commands[] = {
+    { "help",    "help",                         "List commands",                          cmd_help    },
+    { "version", "version",                      "Firmware version and build",             cmd_version },
+    { "uptime",  "uptime",                       "Time since reset",                       cmd_uptime  },
+    { "status",  "status",                       "System diagnostics",                     cmd_status  },
+    { "led",     "led on|off|toggle|blink|fast", "Control user LED LD2",                   cmd_led     },
+    { "button",  "button count",                 "User button B1 press/edge counters",     cmd_button  },
+    { "rxpause", "rxpause",                      "Test: stop reading UART RX for 5 s",     cmd_rxpause },
+    { "reboot",  "reboot",                       "Software reset (NVIC_SystemReset)",      cmd_reboot  },
+};
+#define CLI_COMMAND_COUNT   (sizeof(s_commands) / sizeof(s_commands[0]))
+
+static cli_result_t cmd_help(int argc, char *argv[])
+{
+    (void)argv;
+    if (argc != 1) { return CLI_ERR_USAGE; }
+    console_writeln("Commands (case-insensitive):");
+    for (size_t i = 0U; i < CLI_COMMAND_COUNT; i++)
+    {
+        console_write("  ");
+        print_pad(s_commands[i].usage, 32U);
+        console_writeln(s_commands[i].help);
+    }
+    return CLI_OK;
+}
+
+static cli_result_t cmd_version(int argc, char *argv[])
+{
+    (void)argv;
+    if (argc != 1) { return CLI_ERR_USAGE; }
+    console_write(FW_NAME);
+    console_write(" v");
+    console_writeln(FW_VERSION_STRING);
+    console_write("Built  : ");
+    console_writeln(FW_BUILD_DATE);
+    console_write("Target : ");
+    console_writeln(FW_TARGET);
+    return CLI_OK;
+}
+
+static cli_result_t cmd_uptime(int argc, char *argv[])
+{
+    (void)argv;
+    if (argc != 1) { return CLI_ERR_USAGE; }
+    console_write("uptime: ");
+    print_uptime(systick_get_ms());
+    return CLI_OK;
+}
+
+static cli_result_t cmd_status(int argc, char *argv[])
+{
+    (void)argv;
+    if (argc != 1) { return CLI_ERR_USAGE; }
+
+    const usart_errors_t     err = usart_get_errors(USART2);
+    const console_rx_stats_t rx  = console_rx_stats();
+
+    console_writeln("-- system --");
+    console_write("firmware          : v");
+    console_writeln(FW_VERSION_STRING);
+    console_write("uptime            : ");
+    print_uptime(systick_get_ms());
+    console_write("reset cause       :");
+    print_reset_cause(system_reset_flags());
+    console_write("clock             : ");
+    console_writeln(system_clock_ok() ? "OK (PLL 48 MHz)" : "FAULT (HSI fallback)");
+    console_write_kv("SYSCLK [Hz]       : ", rcc_get_sysclk_hz());
+    console_write_kv("PCLK   [Hz]       : ", rcc_get_pclk_hz());
+    console_writeln("-- io --");
+    console_write("LED               : ");
+    console_write(led_control_is_on() ? "lit, mode " : "dark, mode ");
+    console_writeln(led_control_mode_name(led_control_get_mode()));
+    console_write_kv("button presses    : ", button_get_press_count());
+    console_write_kv("button raw edges  : ", button_get_edge_count());
+    console_write_kv("TIM6 interrupts   : ", timer_periodic_get_count());
+    console_writeln("-- uart --");
+    console_write_kv("overrun errors    : ", err.overrun);
+    console_write_kv("framing errors    : ", err.framing);
+    console_write_kv("noise errors      : ", err.noise);
+    console_write_kv("rx buffer size    : ", CONSOLE_RX_BUFFER_SIZE);
+    console_write_kv("rx buffer peak    : ", rx.peak);
+    console_write_kv("rx buffer dropped : ", rx.dropped);
+    return CLI_OK;
+}
+
+static cli_result_t cmd_led(int argc, char *argv[])
+{
+    if (argc != 2) { return CLI_ERR_USAGE; }
+
+    if (cli_streq_nocase(argv[1], "on"))          { led_control_set_mode(LED_MODE_ON, s_now_ms); }
+    else if (cli_streq_nocase(argv[1], "off"))    { led_control_set_mode(LED_MODE_OFF, s_now_ms); }
+    else if (cli_streq_nocase(argv[1], "toggle")) { led_control_toggle(s_now_ms); }
+    else if (cli_streq_nocase(argv[1], "blink"))  { led_control_set_mode(LED_MODE_BLINK, s_now_ms); }
+    else if (cli_streq_nocase(argv[1], "fast"))   { led_control_set_mode(LED_MODE_BLINK_FAST, s_now_ms); }
+    else                                          { return CLI_ERR_USAGE; }
+
+    console_write("LED: ");
+    console_writeln(led_control_mode_name(led_control_get_mode()));
+    return CLI_OK;
+}
+
+static cli_result_t cmd_button(int argc, char *argv[])
+{
+    if ((argc != 2) || !cli_streq_nocase(argv[1], "count")) { return CLI_ERR_USAGE; }
+    console_write_kv("presses   : ", button_get_press_count());
+    console_write_kv("raw edges : ", button_get_edge_count());
+    return CLI_OK;
+}
+
+static cli_result_t cmd_rxpause(int argc, char *argv[])
+{
+    (void)argv;
+    if (argc != 1) { return CLI_ERR_USAGE; }
+    console_writeln("[rxpause] not reading RX for 5 s - type or paste now...");
+    soft_timer_start(&s_rxpause, s_now_ms, CLI_RXPAUSE_MS, SOFT_TIMER_ONE_SHOT);
+    return CLI_OK;
+}
+
+static cli_result_t cmd_reboot(int argc, char *argv[])
+{
+    (void)argv;
+    if (argc != 1) { return CLI_ERR_USAGE; }
+    console_writeln("rebooting...");
+    (void)usart_flush(USART2);              /* let the message leave first */
+    NVIC_SystemReset();                     /* does not return */
+    return CLI_ERR_FAILED;
+}
+
+/* ------------------------------------------------------------------------
+ *  Line handling
+ * ---------------------------------------------------------------------- */
+
+static void cli_run_line(char *line)
+{
+    const cli_command_t *cmd = 0;
+    char first[16] = { 0 };
+
+    /* Keep the first word for the error message (tokenizing edits line). */
+    for (uint32_t i = 0U, j = 0U; (line[i] != '\0') && (j < sizeof(first) - 1U); i++)
+    {
+        if ((line[i] == ' ') || (line[i] == '\t')) { if (j > 0U) { break; } continue; }
+        first[j++] = line[i];
+    }
+
+    switch (cli_execute(s_commands, CLI_COMMAND_COUNT, line, &cmd))
+    {
+        case CLI_OK:
+        case CLI_EMPTY:
+            break;
+        case CLI_ERR_UNKNOWN:
+            console_write("error: unknown command '");
+            console_write(first);
+            console_writeln("' - type 'help'");
+            break;
+        case CLI_ERR_USAGE:
+            console_write("usage: ");
+            console_writeln((cmd != 0) ? cmd->usage : "?");
+            break;
+        case CLI_ERR_TOO_MANY_ARGS:
+            console_writeln("error: too many words (max 8)");
+            break;
+        case CLI_ERR_FAILED:
+        default:
+            console_writeln("error: command failed");
+            break;
+    }
+}
+
+static void cli_prompt(void)
+{
+    console_write(CLI_PROMPT);
+}
+
+void cli_init(void)
+{
+    cli_line_init(&s_line);
+    soft_timer_stop(&s_rxpause);
+    console_writeln("Type 'help' for commands.");
+    cli_prompt();
+}
+
+void cli_print_async(const char *msg)
+{
+    console_write("\r\n");
+    console_writeln(msg);
+    cli_prompt();
+    console_write(cli_line_get(&s_line));   /* restore what was being typed */
+}
+
+void cli_print_async_u32(const char *msg, uint32_t value)
+{
+    console_write("\r\n");
+    console_write(msg);
+    console_write_u32(value);
+    console_write("\r\n");
+    cli_prompt();
+    console_write(cli_line_get(&s_line));
+}
+
+void cli_service(uint32_t now_ms)
+{
+    s_now_ms = now_ms;
+
+    if (soft_timer_is_running(&s_rxpause))
+    {
+        if (!soft_timer_expired(&s_rxpause, now_ms))
+        {
+            return;                         /* test: leave bytes in the buffer */
+        }
+        const console_rx_stats_t rx = console_rx_stats();
+        console_write("[rxpause] done. buffered=");
+        console_write_u32(rx.buffered);
+        console_write(" dropped(total)=");
+        console_write_u32(rx.dropped);
+        console_writeln(" - feeding buffered input to the CLI:");
+        cli_prompt();
+    }
+
+    char c;
+    for (uint32_t n = 0U; (n < CLI_MAX_CHARS_PER_CALL) && console_read_char(&c); n++)
+    {
+        switch (cli_line_feed(&s_line, c))
+        {
+            case CLI_LINE_ECHO:
+                console_put_char(c);
+                break;
+            case CLI_LINE_ERASE:
+                console_write("\b \b");
+                break;
+            case CLI_LINE_READY:
+                console_write("\r\n");
+                cli_run_line(cli_line_get(&s_line));
+                cli_line_clear(&s_line);
+                if (!soft_timer_is_running(&s_rxpause))
+                {
+                    cli_prompt();
+                }
+                break;
+            case CLI_LINE_TOO_LONG:
+                console_write("\r\nerror: line too long (max ");
+                console_write_u32(CLI_LINE_MAX - 1U);
+                console_writeln(" characters) - ignored");
+                cli_line_clear(&s_line);
+                cli_prompt();
+                break;
+            case CLI_LINE_NONE:
+            default:
+                break;
+        }
+        if (soft_timer_is_running(&s_rxpause))
+        {
+            break;                          /* rxpause just started */
+        }
+    }
+}

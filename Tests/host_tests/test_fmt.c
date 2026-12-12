@@ -44,10 +44,26 @@ static void test_hex(void)
     TEST_ASSERT_EQ_U32(0U, (uint32_t)b[0]);
 }
 
+static void test_dec_pad(void)
+{
+    char b[8];
+    TEST_ASSERT_EQ_U32(2U, fmt_u32_dec_pad(b, sizeof(b), 7U, 2U));
+    TEST_ASSERT(strcmp(b, "07") == 0);
+    TEST_ASSERT_EQ_U32(3U, fmt_u32_dec_pad(b, sizeof(b), 5U, 3U));
+    TEST_ASSERT(strcmp(b, "005") == 0);
+    TEST_ASSERT_EQ_U32(3U, fmt_u32_dec_pad(b, sizeof(b), 123U, 2U));   /* wider than width */
+    TEST_ASSERT(strcmp(b, "123") == 0);
+    TEST_ASSERT_EQ_U32(1U, fmt_u32_dec_pad(b, sizeof(b), 0U, 0U));
+    TEST_ASSERT(strcmp(b, "0") == 0);
+    TEST_ASSERT_EQ_U32(0U, fmt_u32_dec_pad(b, 3U, 1U, 3U));            /* needs 4 bytes */
+    TEST_ASSERT_EQ_U32(0U, (uint32_t)b[0]);
+}
+
 void run_fmt_tests(void)
 {
     printf("fmt\n");
     RUN_TEST(test_dec_values);
     RUN_TEST(test_dec_buffer_limits);
     RUN_TEST(test_hex);
+    RUN_TEST(test_dec_pad);
 }

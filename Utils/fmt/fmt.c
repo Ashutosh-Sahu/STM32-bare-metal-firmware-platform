@@ -34,6 +34,32 @@ size_t fmt_u32_dec(char *buf, size_t size, uint32_t value)
     return n;
 }
 
+size_t fmt_u32_dec_pad(char *buf, size_t size, uint32_t value, uint32_t width)
+{
+    char digits[FMT_U32_DEC_MAX_LEN + 1U];
+    const size_t n = fmt_u32_dec(digits, sizeof(digits), value);
+    const size_t pad = (width > n) ? (width - n) : 0U;
+
+    if ((buf == 0) || (size == 0U))
+    {
+        return 0U;
+    }
+    if ((n + pad + 1U) > size)
+    {
+        buf[0] = '\0';
+        return 0U;
+    }
+    for (size_t i = 0U; i < pad; i++)
+    {
+        buf[i] = '0';
+    }
+    for (size_t i = 0U; i <= n; i++)        /* includes the NUL */
+    {
+        buf[pad + i] = digits[i];
+    }
+    return n + pad;
+}
+
 size_t fmt_u32_hex(char *buf, size_t size, uint32_t value)
 {
     static const char digits[] = "0123456789ABCDEF";

@@ -16,6 +16,7 @@ void run_timer_calc_tests(void);
 void run_uart_baud_tests(void);
 void run_fmt_tests(void);
 void run_ring_buffer_tests(void);
+void run_cli_tests(void);
 
 int main(void)
 {
@@ -26,6 +27,7 @@ int main(void)
     run_uart_baud_tests();
     run_fmt_tests();
     run_ring_buffer_tests();
+    run_cli_tests();
 
     printf("\n%d tests, %d passed, %d failed\n",
            g_tests_run, g_tests_run - g_tests_failed, g_tests_failed);

@@ -31,12 +31,17 @@ C_SRCS := \
     Drivers/usart/usart.c \
     Application/button/button.c \
     Application/console/console.c \
+    Application/led_control/led_control.c \
+    Application/cli/cli.c \
     Utils/debounce/debounce.c \
     Utils/soft_timer/soft_timer.c \
     Utils/timer_calc/timer_calc.c \
     Utils/uart_baud/uart_baud.c \
     Utils/fmt/fmt.c \
-    Utils/ring_buffer/ring_buffer.c
+    Utils/ring_buffer/ring_buffer.c \
+    Utils/cli_core/cli_line.c \
+    Utils/cli_core/cli_parse.c \
+    Utils/cli_core/cli_dispatch.c
 
 ASM_SRCS := Core/startup/startup_stm32f030x8.s
 
@@ -50,6 +55,8 @@ INCLUDES := \
     -IDrivers/usart \
     -IApplication/button \
     -IApplication/console \
+    -IApplication/led_control \
+    -IApplication/cli \
     -IUtils/time_utils \
     -IUtils/debounce \
     -IUtils/soft_timer \
@@ -57,6 +64,7 @@ INCLUDES := \
     -IUtils/uart_baud \
     -IUtils/fmt \
     -IUtils/ring_buffer \
+    -IUtils/cli_core \
     -IVendor/CMSIS/Core/Include \
     -IVendor/CMSIS/Device/ST/STM32F0xx/Include
 
