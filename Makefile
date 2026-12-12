@@ -28,10 +28,14 @@ C_SRCS := \
     Drivers/systick/systick.c \
     Drivers/exti/exti.c \
     Drivers/timer/timer_periodic.c \
+    Drivers/usart/usart.c \
     Application/button/button.c \
+    Application/console/console.c \
     Utils/debounce/debounce.c \
     Utils/soft_timer/soft_timer.c \
-    Utils/timer_calc/timer_calc.c
+    Utils/timer_calc/timer_calc.c \
+    Utils/uart_baud/uart_baud.c \
+    Utils/fmt/fmt.c
 
 ASM_SRCS := Core/startup/startup_stm32f030x8.s
 
@@ -42,11 +46,15 @@ INCLUDES := \
     -IDrivers/systick \
     -IDrivers/exti \
     -IDrivers/timer \
+    -IDrivers/usart \
     -IApplication/button \
+    -IApplication/console \
     -IUtils/time_utils \
     -IUtils/debounce \
     -IUtils/soft_timer \
     -IUtils/timer_calc \
+    -IUtils/uart_baud \
+    -IUtils/fmt \
     -IVendor/CMSIS/Core/Include \
     -IVendor/CMSIS/Device/ST/STM32F0xx/Include
 

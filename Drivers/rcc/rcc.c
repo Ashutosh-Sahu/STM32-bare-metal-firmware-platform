@@ -156,6 +156,13 @@ uint32_t rcc_get_timer_clk_hz(void)
     return (s_apb_shift[ppre] == 0U) ? pclk : (2U * pclk);
 }
 
+uint32_t rcc_take_reset_flags(void)
+{
+    const uint32_t flags = RCC->CSR & RCC_RESET_FLAGS_MASK;
+    RCC->CSR |= RCC_CSR_RMVF;
+    return flags;
+}
+
 /* Return a pointer to the enable register for a bus, or NULL. */
 static volatile uint32_t *rcc_enable_reg(rcc_bus_t bus)
 {

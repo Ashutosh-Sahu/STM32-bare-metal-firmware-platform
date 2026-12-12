@@ -19,9 +19,11 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | GPIO driver: LED LD2 on PA5 | ✅ | ✅ HW-01 |
 | SysTick 1 ms timebase | ✅ | ✅ HW-05..08 (debounce timing) |
 | EXTI driver + debounced button B1 (PC13) | ✅ | ✅ HW-05..08 |
-| TIM6 periodic interrupt (exact PSC/ARR) | ✅ | ⏳ pending |
-| Non-blocking soft timers | ✅ | ⏳ pending |
-| Host unit tests | ✅ 27/27 pass | n/a |
+| TIM6 periodic interrupt (exact PSC/ARR) | ✅ | ✅ HW-09..12 |
+| Non-blocking soft timers | ✅ | ✅ HW-10 |
+| USART2 polling driver on ST-LINK VCP (115200 8N1) | ✅ | ⏳ pending |
+| Reset-cause reporting, printf-free formatting | ✅ | ⏳ pending |
+| Host unit tests | ✅ 34/34 pass | n/a |
 
 ## Build
 

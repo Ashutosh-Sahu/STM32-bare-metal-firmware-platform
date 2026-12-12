@@ -2,33 +2,39 @@
  * @file    main.c
  * @brief   Application entry point.
  *
- * Milestone 3 (Day 3): TIM6 periodic interrupt + non-blocking soft timers.
+ * Milestone 4 (Day 4): polling USART2 on the ST-LINK Virtual COM Port.
  *
- *   Mode A (power-up): LD2 toggled by the TIM6 interrupt every 500 ms -> 1 Hz.
- *   Mode B:            LD2 toggled by a SysTick soft timer every 125 ms -> 4 Hz.
- *   Each debounced press of B1 switches between mode A and mode B.
+ *   - Boot banner at 115200 8N1: firmware version, reset cause and the
+ *     clock frequencies decoded from the RCC registers.
+ *   - Every received character is echoed back (Enter -> new line,
+ *     Backspace erases). '?' prints live statistics instead.
+ *   - Each debounced B1 press prints the press and raw-edge counters and
+ *     switches the LD2 timing source (as in Day 3: TIM6 1 Hz / soft 4 Hz).
+ *   - TIM6 vs SysTick cross-check every 10 s; on failure a message is
+ *     printed and LD2 is held ON.
  *
- *   Self-test: every 10 s the number of TIM6 interrupts is compared with
- *   the SysTick time that passed (two independent timer peripherals). It
- *   must be 20 +/- 1. On a mismatch LD2 is held ON permanently.
- *
- *   Clock fault (no 48 MHz): LD2 blinks at 5 Hz and nothing else runs.
+ * UART RX is polled here; interrupt-driven RX with a ring buffer follows
+ * in Day 5. TX is polled (blocking for ~87 us per character at 115200).
  */
 #include <stdbool.h>
 #include <stdint.h>
 #include "stm32f0xx.h"
 #include "board.h"
+#include "version.h"
 #include "system_init.h"
+#include "rcc.h"
 #include "gpio.h"
 #include "systick.h"
 #include "timer_periodic.h"
+#include "usart.h"
 #include "button.h"
+#include "console.h"
 #include "soft_timer.h"
 
 #define TICK_HZ                     1000U
 #define FAULT_BLINK_HALF_PERIOD_MS  100U
-#define TIM6_PERIOD_US              500000U     /* 500 ms */
-#define TIM6_NVIC_PRIORITY          1U          /* below SysTick (0), above EXTI (2) */
+#define TIM6_PERIOD_US              500000U
+#define TIM6_NVIC_PRIORITY          1U
 #define SOFT_BLINK_HALF_PERIOD_MS   125U
 #define CROSSCHECK_WINDOW_MS        10000U
 #define CROSSCHECK_EXPECTED         (CROSSCHECK_WINDOW_MS / (TIM6_PERIOD_US / 1000U))
@@ -41,8 +47,8 @@ typedef enum
 } led_source_t;
 
 static volatile bool s_tim6_event = false;      /* ISR sets, main clears. */
+static uint32_t      s_reset_flags = 0U;
 
-/* TIM6 ISR context: just raise a flag. */
 static void on_tim6_period(void)
 {
     s_tim6_event = true;
@@ -61,10 +67,89 @@ static void fault_blink_forever(void)
     }
 }
 
-static void crosscheck_failed_forever(void)
+static void print_reset_cause(uint32_t flags)
+{
+    console_write("Reset cause:");
+    if (flags == 0U)                        { console_write(" none recorded"); }
+    if ((flags & RCC_CSR_PORRSTF) != 0U)    { console_write(" POWER-ON"); }
+    if ((flags & RCC_CSR_PINRSTF) != 0U)    { console_write(" NRST-PIN"); }
+    if ((flags & RCC_CSR_SFTRSTF) != 0U)    { console_write(" SOFTWARE"); }
+    if ((flags & RCC_CSR_IWDGRSTF) != 0U)   { console_write(" IWDG"); }
+    if ((flags & RCC_CSR_WWDGRSTF) != 0U)   { console_write(" WWDG"); }
+    if ((flags & RCC_CSR_LPWRRSTF) != 0U)   { console_write(" LOW-POWER"); }
+    if ((flags & RCC_CSR_OBLRSTF) != 0U)    { console_write(" OPTION-BYTE"); }
+    console_write(" (RCC_CSR=");
+    console_write_hex(flags);
+    console_writeln(")");
+}
+
+static void print_banner(void)
+{
+    console_writeln("");
+    console_writeln("==================================================");
+    console_writeln(FW_NAME);
+    console_write("Version ");
+    console_write(FW_VERSION_STRING);
+    console_write("  built ");
+    console_writeln(FW_BUILD_DATE);
+    console_writeln(FW_TARGET);
+    console_writeln("==================================================");
+    print_reset_cause(s_reset_flags);
+    console_write_kv("SYSCLK [Hz]      : ", rcc_get_sysclk_hz());
+    console_write_kv("HCLK   [Hz]      : ", rcc_get_hclk_hz());
+    console_write_kv("PCLK   [Hz]      : ", rcc_get_pclk_hz());
+    console_write_kv("USART2 BRR       : ", USART2->BRR);
+    console_write_kv("USART2 baud      : ", usart_get_actual_baud(USART2));
+    console_write_kv("TIM6 period [us] : ", timer_periodic_get_period_us());
+    console_writeln("Type to echo. '?' = statistics. B1 = switch LED source.");
+}
+
+static void print_stats(led_source_t source)
+{
+    const usart_errors_t err = usart_get_errors(USART2);
+    console_writeln("");
+    console_write_kv("uptime [ms]      : ", systick_get_ms());
+    console_write_kv("button presses   : ", button_get_press_count());
+    console_write_kv("button raw edges : ", button_get_edge_count());
+    console_write_kv("TIM6 interrupts  : ", timer_periodic_get_count());
+    console_writeln(source == LED_SOURCE_TIM6 ? "LED source       : TIM6 (1 Hz)"
+                                              : "LED source       : soft timer (4 Hz)");
+    console_write_kv("UART overrun     : ", err.overrun);
+    console_write_kv("UART framing     : ", err.framing);
+    console_write_kv("UART noise       : ", err.noise);
+}
+
+static void handle_rx_char(char c, led_source_t source)
+{
+    switch (c)
+    {
+        case '?':
+            print_stats(source);
+            break;
+        case '\r':                          /* Enter (terminal sends CR) */
+            console_write("\r\n");
+            break;
+        case '\n':                          /* ignore LF of a CR LF pair */
+            break;
+        case '\b':
+        case 0x7F:                          /* Backspace / DEL */
+            console_write("\b \b");
+            break;
+        default:
+            console_put_char(c);
+            break;
+    }
+}
+
+static void crosscheck_failed_forever(uint32_t delta)
 {
     timer_periodic_stop();
     gpio_write(BOARD_LED_PORT, BOARD_LED_PIN, true);
+    console_write("\r\n[SELFTEST FAIL] TIM6 events in 10 s: ");
+    console_write_u32(delta);
+    console_write(" (expected ");
+    console_write_u32(CROSSCHECK_EXPECTED);
+    console_writeln(")");
     for (;;)
     {
     }
@@ -72,10 +157,17 @@ static void crosscheck_failed_forever(void)
 
 int main(void)
 {
+    s_reset_flags = rcc_take_reset_flags();
+
     (void)system_init();
     (void)systick_init(SystemCoreClock, TICK_HZ);
 
     if (!system_clock_ok())
+    {
+        fault_blink_forever();          /* UART baud would be wrong too. */
+    }
+
+    if (console_init() != FW_OK)
     {
         fault_blink_forever();
     }
@@ -84,12 +176,15 @@ int main(void)
 
     if (timer_periodic_init(TIM6_PERIOD_US, on_tim6_period, TIM6_NVIC_PRIORITY) != FW_OK)
     {
+        console_writeln("[ERROR] TIM6 init failed");
         fault_blink_forever();
     }
     timer_periodic_start();
 
+    print_banner();
+
     led_source_t source = LED_SOURCE_TIM6;
-    soft_timer_t soft_blink = { 0 };          /* not running until mode B */
+    soft_timer_t soft_blink = { 0 };            /* not running until mode B */
     soft_timer_t crosscheck;
     uint32_t     crosscheck_base = timer_periodic_get_count();
     soft_timer_start(&crosscheck, systick_get_ms(), CROSSCHECK_WINDOW_MS, SOFT_TIMER_PERIODIC);
@@ -97,8 +192,15 @@ int main(void)
     for (;;)
     {
         const uint32_t now = systick_get_ms();
+        char c;
 
-        /* 1. Button: switch LED timing source. */
+        /* 1. UART: echo / statistics. */
+        if (console_read_char(&c))
+        {
+            handle_rx_char(c, source);
+        }
+
+        /* 2. Button: switch LED timing source and report counters. */
         if (button_process(now) == BUTTON_EVENT_PRESSED)
         {
             if (source == LED_SOURCE_TIM6)
@@ -111,9 +213,14 @@ int main(void)
                 source = LED_SOURCE_TIM6;
                 soft_timer_stop(&soft_blink);
             }
+            console_write("\r\n[B1] presses=");
+            console_write_u32(button_get_press_count());
+            console_write(" raw_edges=");
+            console_write_u32(button_get_edge_count());
+            console_writeln(source == LED_SOURCE_TIM6 ? " LED=TIM6 1 Hz" : " LED=soft 4 Hz");
         }
 
-        /* 2. TIM6 event (the flag is consumed in every mode). */
+        /* 3. TIM6 event. */
         if (s_tim6_event)
         {
             s_tim6_event = false;
@@ -123,13 +230,13 @@ int main(void)
             }
         }
 
-        /* 3. Soft-timer blink. */
+        /* 4. Soft-timer blink. */
         if (soft_timer_expired(&soft_blink, now))
         {
             gpio_toggle(BOARD_LED_PORT, BOARD_LED_PIN);
         }
 
-        /* 4. Cross-check TIM6 against SysTick every 10 s. */
+        /* 5. TIM6 vs SysTick cross-check. */
         if (soft_timer_expired(&crosscheck, now))
         {
             const uint32_t count = timer_periodic_get_count();
@@ -139,7 +246,7 @@ int main(void)
             if ((delta + CROSSCHECK_TOLERANCE < CROSSCHECK_EXPECTED) ||
                 (delta > CROSSCHECK_EXPECTED + CROSSCHECK_TOLERANCE))
             {
-                crosscheck_failed_forever();
+                crosscheck_failed_forever(delta);
             }
         }
     }

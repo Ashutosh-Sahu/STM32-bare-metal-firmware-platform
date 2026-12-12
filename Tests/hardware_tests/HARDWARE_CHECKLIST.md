@@ -13,10 +13,16 @@ Each item is marked **PASS** only after it has been observed on the real board.
 | HW-06 | Day 2 | Press B1 and hold for 3 s, then release | LD2 changes the moment B1 goes down; nothing happens while held or on release (confirms active-low wiring) | **PASS** (2026-12-11, user: "B1 and LD2 behave correctly") |
 | HW-07 | Day 2 | Tap B1 quickly, about 4-5 times per second, 10 taps | LD2 toggles on every tap; no missed or double toggles | **PASS** (2026-12-11, user: "B1 and LD2 behave correctly") |
 | HW-08 | Day 2 | Press black RESET B2 | LD2 goes OFF and the button works again | **PASS** (2026-12-11, user: "B1 and LD2 behave correctly") |
-| HW-09 | Day 3 | Flash Day 3 `firmware.bin`; count LD2 blinks for 20 s | ~20 blinks (1 Hz, driven by the TIM6 interrupt) | Pending |
-| HW-10 | Day 3 | Press B1 once, then again | 1st press: fast ~4 Hz blink (SysTick soft timer). 2nd press: back to 1 Hz | Pending |
-| HW-11 | Day 3 | Leave the board running for at least 2 minutes (any mode) | LD2 never stays solidly ON. Solid ON = TIM6 vs SysTick cross-check failed | Pending |
-| HW-12 | Day 3 | Press black RESET B2 | Restarts in 1 Hz TIM6 mode | Pending |
+| HW-09 | Day 3 | Flash Day 3 `firmware.bin`; count LD2 blinks for 20 s | ~20 blinks (1 Hz, driven by the TIM6 interrupt) | **PASS** (2026-12-12, user: "working as expected") |
+| HW-10 | Day 3 | Press B1 once, then again | 1st press: fast ~4 Hz blink (SysTick soft timer). 2nd press: back to 1 Hz | **PASS** (2026-12-12, user: "working as expected") |
+| HW-11 | Day 3 | Leave the board running for at least 2 minutes (any mode) | LD2 never stays solidly ON. Solid ON = TIM6 vs SysTick cross-check failed | **PASS** (2026-12-12, user: "working as expected") |
+| HW-12 | Day 3 | Press black RESET B2 | Restarts in 1 Hz TIM6 mode | **PASS** (2026-12-12, user: "working as expected") |
+| HW-13 | Day 4 | Open a serial terminal on the ST-LINK COM port at 115200 8N1, then press RESET B2 | Banner appears without garbage; `Reset cause: NRST-PIN`; SYSCLK 48000000; USART2 BRR 417 | Pending |
+| HW-14 | Day 4 | Unplug and replug the USB cable, reconnect the terminal, press `?` | `uptime` restarted from a small value (power-on reset happened) | Pending |
+| HW-15 | Day 4 | Type `hello`, Enter, then Backspace a few times | Each character echoed once; Enter starts a new line; Backspace erases | Pending |
+| HW-16 | Day 4 | Press `?` twice, ~5 s apart | Statistics printed; uptime grows by ~5000 ms; UART error counters 0 | Pending |
+| HW-17 | Day 4 | Press B1 three times | A `[B1] presses=N raw_edges=M` line per press; N counts 1,2,3; M >= 2N (both edges) | Pending |
+| HW-18 | Day 4 (observation) | Paste ~500 characters of text in one go, then press `?` | Record what is echoed and the `UART overrun` count. Losses are possible with polled RX; Day 5 adds interrupt RX + ring buffer | Pending |
 
 ## How to flash (no extra tools needed)
 
@@ -51,3 +57,15 @@ Two independent timer peripherals run from the same 48 MHz clock: SysTick
 20 +/- 1 interrupts during 10,000 SysTick milliseconds. HW-11 therefore
 exercises the self-test about 12 times without any instrument. TIM6 is set
 to PSC = 374, ARR = 63999 (375 x 64000 = 24,000,000 ticks = exactly 500 ms).
+
+## Notes on HW-13..HW-18 (Day 4)
+
+Terminal setup: Windows Device Manager -> Ports (COM & LPT) ->
+"STMicroelectronics STLink Virtual COM Port (COMx)". Use PuTTY or Tera Term
+(Serial, COMx, 115200, 8 data bits, no parity, 1 stop bit, no flow control).
+The Arduino IDE Serial Monitor also works (115200, "Carriage return" line
+ending) but sends a whole line at once and cannot send Backspace.
+
+HW-13 is the independent clock check promised on Day 1: with BRR = 417 the
+link only works if PCLK really is 48 MHz (an 8 MHz clock would give ~19200
+baud and unreadable text).

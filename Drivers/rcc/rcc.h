@@ -52,6 +52,18 @@ uint32_t rcc_get_pclk_hz(void);
  */
 uint32_t rcc_get_timer_clk_hz(void);
 
+/** Reset-cause flags from RCC_CSR (several may be set at once). */
+#define RCC_RESET_FLAGS_MASK    (RCC_CSR_OBLRSTF | RCC_CSR_PINRSTF | RCC_CSR_PORRSTF | \
+                                 RCC_CSR_SFTRSTF | RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF | \
+                                 RCC_CSR_LPWRRSTF)
+
+/**
+ * @brief  Read the reset-cause flags, then clear them (RMVF) so the next
+ *         reset reports only its own cause. Call once, early at boot.
+ * @return RCC_CSR masked with RCC_RESET_FLAGS_MASK.
+ */
+uint32_t rcc_take_reset_flags(void);
+
 /**
  * @brief  Enable a peripheral clock.
  * @param  bus   Bus register holding the enable bit.

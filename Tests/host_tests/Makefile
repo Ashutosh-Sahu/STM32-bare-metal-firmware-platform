@@ -6,11 +6,14 @@ BIN    := bin/host_tests
 CFLAGS := -std=c11 -Wall -Wextra -Werror -Wshadow -g -O1 \
           -fsanitize=address,undefined -fno-omit-frame-pointer \
           -I. -I$(ROOT)/Core -I$(ROOT)/Utils/time_utils -I$(ROOT)/Utils/debounce \
-          -I$(ROOT)/Utils/soft_timer -I$(ROOT)/Utils/timer_calc
+          -I$(ROOT)/Utils/soft_timer -I$(ROOT)/Utils/timer_calc \
+          -I$(ROOT)/Utils/uart_baud -I$(ROOT)/Utils/fmt
 
 SRCS := test_main.c test_time_utils.c test_debounce.c test_soft_timer.c test_timer_calc.c \
+        test_uart_baud.c test_fmt.c \
         $(ROOT)/Utils/debounce/debounce.c $(ROOT)/Utils/soft_timer/soft_timer.c \
-        $(ROOT)/Utils/timer_calc/timer_calc.c
+        $(ROOT)/Utils/timer_calc/timer_calc.c $(ROOT)/Utils/uart_baud/uart_baud.c \
+        $(ROOT)/Utils/fmt/fmt.c
 
 .PHONY: run clean
 run: $(BIN)
