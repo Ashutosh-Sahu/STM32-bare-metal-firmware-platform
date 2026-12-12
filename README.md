@@ -21,9 +21,10 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | EXTI driver + debounced button B1 (PC13) | ✅ | ✅ HW-05..08 |
 | TIM6 periodic interrupt (exact PSC/ARR) | ✅ | ✅ HW-09..12 |
 | Non-blocking soft timers | ✅ | ✅ HW-10 |
-| USART2 polling driver on ST-LINK VCP (115200 8N1) | ✅ | ⏳ pending |
-| Reset-cause reporting, printf-free formatting | ✅ | ⏳ pending |
-| Host unit tests | ✅ 34/34 pass | n/a |
+| USART2 driver on ST-LINK VCP (115200 8N1) | ✅ | ✅ HW-13, HW-16 |
+| Reset-cause reporting, printf-free formatting | ✅ | ✅ HW-13 (pin reset) |
+| Interrupt-driven UART RX + lock-free ring buffer | ✅ | ⏳ pending |
+| Host unit tests | ✅ 43/43 pass | n/a |
 
 ## Build
 

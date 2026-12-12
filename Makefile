@@ -35,7 +35,8 @@ C_SRCS := \
     Utils/soft_timer/soft_timer.c \
     Utils/timer_calc/timer_calc.c \
     Utils/uart_baud/uart_baud.c \
-    Utils/fmt/fmt.c
+    Utils/fmt/fmt.c \
+    Utils/ring_buffer/ring_buffer.c
 
 ASM_SRCS := Core/startup/startup_stm32f030x8.s
 
@@ -55,6 +56,7 @@ INCLUDES := \
     -IUtils/timer_calc \
     -IUtils/uart_baud \
     -IUtils/fmt \
+    -IUtils/ring_buffer \
     -IVendor/CMSIS/Core/Include \
     -IVendor/CMSIS/Device/ST/STM32F0xx/Include
 

@@ -7,8 +7,12 @@
 #include "gpio.h"
 #include "usart.h"
 #include "fmt.h"
+#include "ring_buffer.h"
 
 #define CONSOLE_USART   USART2
+
+static uint8_t       s_rx_storage[CONSOLE_RX_BUFFER_SIZE];
+static ring_buffer_t s_rx_buffer;
 
 fw_status_t console_init(void)
 {
@@ -32,6 +36,23 @@ fw_status_t console_init(void)
     {
         st = usart_init(CONSOLE_USART, CONSOLE_BAUD);
     }
+    if (st == FW_OK)
+    {
+        st = rb_init(&s_rx_buffer, s_rx_storage, CONSOLE_RX_BUFFER_SIZE);
+    }
+    if (st == FW_OK)
+    {
+        st = usart_rx_irq_enable(CONSOLE_USART, &s_rx_buffer, CONSOLE_RX_IRQ_PRIORITY);
+    }
+    return st;
+}
+
+console_rx_stats_t console_rx_stats(void)
+{
+    console_rx_stats_t st;
+    st.buffered = rb_count(&s_rx_buffer);
+    st.peak     = rb_peak(&s_rx_buffer);
+    st.dropped  = rb_overflow_count(&s_rx_buffer);
     return st;
 }
 

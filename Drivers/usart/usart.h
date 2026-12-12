@@ -10,7 +10,9 @@
  * This driver only touches the USART peripheral. Pin muxing (GPIO AF) is
  * board-specific and is done by the caller before usart_init().
  *
- * Milestone 4: polling TX and RX. Interrupt-driven RX is added in Day 5.
+ * TX is polled. RX can be polled, or interrupt-driven into a ring buffer
+ * (usart_rx_irq_enable): the ISR moves each byte from RDR into the buffer
+ * and usart_read_byte() then pops from the buffer instead of reading RDR.
  */
 #ifndef USART_H
 #define USART_H
@@ -20,6 +22,7 @@
 #include <stdint.h>
 #include "stm32f0xx.h"
 #include "fw_status.h"
+#include "ring_buffer.h"
 
 /** Receive-error counters, updated whenever the driver sees an error flag. */
 typedef struct
@@ -56,6 +59,19 @@ fw_status_t usart_flush(USART_TypeDef *usart);
  * @return true and stores the byte if one was available.
  */
 bool usart_read_byte(USART_TypeDef *usart, uint8_t *byte);
+
+/**
+ * @brief  Switch RX to interrupt mode: every received byte is pushed into
+ *         @p rx_buffer by the USART ISR. Bytes that arrive while the
+ *         buffer is full are dropped and counted (rb_overflow_count).
+ * @param  rx_buffer      Initialised ring buffer; must outlive the USART.
+ * @param  nvic_priority  0 (most urgent) .. 3.
+ */
+fw_status_t usart_rx_irq_enable(USART_TypeDef *usart, ring_buffer_t *rx_buffer,
+                                uint8_t nvic_priority);
+
+/** @brief  Back to polled RX: disable the RX interrupt (buffer is kept). */
+void usart_rx_irq_disable(USART_TypeDef *usart);
 
 /** @brief  Copy of the error counters for @p usart (zeros if unsupported). */
 usart_errors_t usart_get_errors(const USART_TypeDef *usart);

@@ -17,12 +17,16 @@ Each item is marked **PASS** only after it has been observed on the real board.
 | HW-10 | Day 3 | Press B1 once, then again | 1st press: fast ~4 Hz blink (SysTick soft timer). 2nd press: back to 1 Hz | **PASS** (2026-12-12, user: "working as expected") |
 | HW-11 | Day 3 | Leave the board running for at least 2 minutes (any mode) | LD2 never stays solidly ON. Solid ON = TIM6 vs SysTick cross-check failed | **PASS** (2026-12-12, user: "working as expected") |
 | HW-12 | Day 3 | Press black RESET B2 | Restarts in 1 Hz TIM6 mode | **PASS** (2026-12-12, user: "working as expected") |
-| HW-13 | Day 4 | Open a serial terminal on the ST-LINK COM port at 115200 8N1, then press RESET B2 | Banner appears without garbage; `Reset cause: NRST-PIN`; SYSCLK 48000000; USART2 BRR 417 | Pending |
-| HW-14 | Day 4 | Unplug and replug the USB cable, reconnect the terminal, press `?` | `uptime` restarted from a small value (power-on reset happened) | Pending |
-| HW-15 | Day 4 | Type `hello`, Enter, then Backspace a few times | Each character echoed once; Enter starts a new line; Backspace erases | Pending |
-| HW-16 | Day 4 | Press `?` twice, ~5 s apart | Statistics printed; uptime grows by ~5000 ms; UART error counters 0 | Pending |
-| HW-17 | Day 4 | Press B1 three times | A `[B1] presses=N raw_edges=M` line per press; N counts 1,2,3; M >= 2N (both edges) | Pending |
-| HW-18 | Day 4 (observation) | Paste ~500 characters of text in one go, then press `?` | Record what is echoed and the `UART overrun` count. Losses are possible with polled RX; Day 5 adds interrupt RX + ring buffer | Pending |
+| HW-13 | Day 4 | Open a serial terminal on the ST-LINK COM port at 115200 8N1, then press RESET B2 | Banner appears without garbage; `Reset cause: NRST-PIN`; SYSCLK 48000000; USART2 BRR 417 | **PASS** (2026-12-12) banner clean, NRST-PIN, SYSCLK 48000000, BRR 417, 115108 baud |
+| HW-14 | Day 4/5 | Unplug and replug the USB cable, open the terminal, press `?` (do NOT press RESET) | `Reset cause` includes POWER-ON; uptime small | Retest with Day 5 firmware: the power-on banner is printed before the COM port exists; `?` now shows the boot's reset cause. NRST-PIN after a RESET press is correct (2026-12-12) |
+| HW-15 | Day 4 | Type `hello`, Enter, then Backspace a few times | Each character echoed once; Enter starts a new line; Backspace erases | **PARTIAL** (2026-12-12) echo of `hello` OK; Enter/Backspace not shown in log |
+| HW-16 | Day 4 | Press `?` twice, ~5 s apart | Statistics printed; uptime grows by ~5000 ms; UART error counters 0 | **PASS** (2026-12-12) TIM6 count matched uptime: 4 @ 2315 ms, 218 @ 109013 ms; errors 0 |
+| HW-17 | Day 4 | Press B1 three times | A `[B1] presses=N raw_edges=M` line per press; N counts 1,2,3; M >= 2N (both edges) | **PASS** (2026-12-12) presses 1..5 counted once each; raw edges 2N-1 (no bounce) and once 9 for N=3 (bounce filtered) |
+| HW-18 | Day 4 (observation) | Paste ~500 characters of text in one go, then press `?` | Record what is echoed and the `UART overrun` count. Losses are possible with polled RX; Day 5 adds interrupt RX + ring buffer | **OBSERVED** (2026-12-12) ~190 chars pasted, all echoed, overrun 0 |
+| HW-19 | Day 5 | Flash Day 5 `firmware.bin`, press RESET, type a few characters | Banner shows Version 0.5.0; echo works as on Day 4 | Pending |
+| HW-20 | Day 5 | Type `#`, then type about 20 characters within 5 s | Nothing echoes during the pause; then `[RX pause] done. buffered=20 dropped(total)=0` and the 20 characters echo | Pending |
+| HW-21 | Day 5 | Type `#`, then paste ~300 characters within 5 s, then press `?` | `buffered=128`, dropped about 172; exactly the first 128 characters echo; `?` shows RX buffer peak 128 and UART overrun 0 | Pending |
+| HW-22 | Day 5 | Without pausing, paste ~500 characters, then press `?` | All characters echo; `RX buffer dropped` unchanged since HW-21; UART overrun 0 | Pending |
 
 ## How to flash (no extra tools needed)
 
@@ -69,3 +73,12 @@ ending) but sends a whole line at once and cannot send Backspace.
 HW-13 is the independent clock check promised on Day 1: with BRR = 417 the
 link only works if PCLK really is 48 MHz (an 8 MHz clock would give ~19200
 baud and unreadable text).
+
+## Notes on HW-19..HW-22 (Day 5)
+
+USART2 RX is interrupt-driven: the ISR moves each byte from RDR into a
+128-byte lock-free ring buffer; the main loop pops from it. HW-21 fills the
+buffer on purpose. Two different losses are counted separately:
+`RX buffer dropped` (buffer full, by design under overload) and
+`UART overrun` (ORE: the ISR was too late to read RDR). Overrun must stay
+0 even in HW-21, showing the ISR keeps up at 115200 baud.
