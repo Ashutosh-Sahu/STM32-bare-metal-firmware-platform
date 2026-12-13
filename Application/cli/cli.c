@@ -22,6 +22,8 @@
 #include "app_tasks.h"
 #include "scheduler.h"
 #include "system_monitor.h"
+#include "fault.h"
+#include "iwdg.h"
 #include "cli_line.h"
 #include "cli_parse.h"
 #include "cli_dispatch.h"
@@ -124,6 +126,7 @@ static cli_result_t cmd_pwm(int argc, char *argv[]);
 static cli_result_t cmd_task(int argc, char *argv[]);
 static cli_result_t cmd_sleep(int argc, char *argv[]);
 static cli_result_t cmd_idle(int argc, char *argv[]);
+static cli_result_t cmd_fault(int argc, char *argv[]);
 static cli_result_t cmd_reboot(int argc, char *argv[]);
 
 static const cli_command_t s_commands[] = {
@@ -138,6 +141,7 @@ static const cli_command_t s_commands[] = {
     { "task",    "task list|reset|enable <name>|disable <name>|period <name> <ms>", "Scheduler tasks", cmd_task },
     { "sleep",   "sleep",                        "Sleep mode until B1 press or a key",     cmd_sleep   },
     { "idle",    "idle on|off",                  "WFI in the main loop when idle",         cmd_idle    },
+    { "fault",   "fault [clear|test hardfault|test hang]", "Last HardFault; fault-injection tests", cmd_fault },
     { "rxpause", "rxpause",                      "Test: stop reading UART RX for 5 s",     cmd_rxpause },
     { "reboot",  "reboot",                       "Software reset (NVIC_SystemReset)",      cmd_reboot  },
 };
@@ -210,6 +214,24 @@ static cli_result_t cmd_status(int argc, char *argv[])
     console_write_kv("SYSCLK [Hz]       : ", rcc_get_sysclk_hz());
     console_write_kv("PCLK   [Hz]       : ", rcc_get_pclk_hz());
     console_write_kv("selftest passes   : ", app_tasks_selftest_passes());
+    console_write("watchdog (IWDG)   : ");
+    console_writeln(iwdg_is_running() ? "running, ~2 s timeout" : "not running");
+    console_write("stack             : max ");
+    console_write_u32(stack_max_used());
+    console_write(" of ");
+    console_write_u32(stack_size());
+    console_writeln(" bytes used");
+    console_write("last HardFault    : ");
+    if (fault_has_record())
+    {
+        console_write("PC=");
+        console_write_hex(fault_get_record()->pc);
+        console_writeln(" (see 'fault')");
+    }
+    else
+    {
+        console_writeln("none");
+    }
     console_writeln("-- cpu --");
     {
         const sched_t *sc = app_tasks_scheduler();
@@ -606,6 +628,60 @@ static cli_result_t cmd_idle(int argc, char *argv[])
     console_writeln(system_monitor_idle_enabled() ? "idle sleep: on (WFI after each scheduler pass)"
                                                   : "idle sleep: off (busy main loop)");
     return CLI_OK;
+}
+
+static cli_result_t cmd_fault(int argc, char *argv[])
+{
+    if (argc == 1)
+    {
+        if (!fault_has_record())
+        {
+            console_writeln("no HardFault recorded since the last power-up");
+            return CLI_OK;
+        }
+        const fault_record_t *f = fault_get_record();
+        console_writeln("Previous run ended in a HardFault (stacked exception frame):");
+        console_write("  PC   = "); console_write_hex(f->pc);   console_writeln("  <- faulting instruction");
+        console_write("  LR   = "); console_write_hex(f->lr);   console_writeln("  <- caller");
+        console_write("  xPSR = "); console_write_hex(f->xpsr); console_writeln("");
+        console_write("  SP   = "); console_write_hex(f->sp);   console_writeln("");
+        console_write("  R0-R3, R12 = ");
+        console_write_hex(f->r0);  console_put_char(' ');
+        console_write_hex(f->r1);  console_put_char(' ');
+        console_write_hex(f->r2);  console_put_char(' ');
+        console_write_hex(f->r3);  console_put_char(' ');
+        console_write_hex(f->r12); console_writeln("");
+        console_write_kv("  at uptime [ms] = ", f->uptime_ms);
+        console_writeln("  Look up PC in build/firmware.map or: arm-none-eabi-addr2line -e build/firmware.elf <PC>");
+        return CLI_OK;
+    }
+    if ((argc == 2) && cli_streq_nocase(argv[1], "clear"))
+    {
+        fault_clear_record();
+        console_writeln("fault record cleared");
+        return CLI_OK;
+    }
+    if ((argc == 3) && cli_streq_nocase(argv[1], "test") && cli_streq_nocase(argv[2], "hardfault"))
+    {
+        console_writeln("Triggering a HardFault (unaligned word read)... the board will reset.");
+        (void)usart_flush(USART2);
+        fault_trigger_hardfault();
+        return CLI_ERR_FAILED;                  /* not reached */
+    }
+    if ((argc == 3) && cli_streq_nocase(argv[1], "test") && cli_streq_nocase(argv[2], "hang"))
+    {
+        if (!iwdg_is_running())
+        {
+            console_writeln("error: watchdog not running - refusing to hang forever");
+            return CLI_ERR_FAILED;
+        }
+        console_writeln("Hanging the main loop... the watchdog should reset the board in ~2 s.");
+        (void)usart_flush(USART2);
+        for (;;)
+        {
+        }
+    }
+    return CLI_ERR_USAGE;
 }
 
 static cli_result_t cmd_rxpause(int argc, char *argv[])

@@ -172,7 +172,7 @@ fw_status_t usart_write_str(USART_TypeDef *usart, const char *str)
     return FW_OK;
 }
 
-fw_status_t usart_flush(USART_TypeDef *usart)
+fw_status_t usart_flush(const USART_TypeDef *usart)
 {
     if (usart_state(usart) == 0)
     {

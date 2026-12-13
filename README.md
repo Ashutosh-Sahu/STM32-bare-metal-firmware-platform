@@ -29,8 +29,11 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | TIM3 PWM on PA6 (D12), self-measurement, LD2 brightness mirror | ✅ | ✅ HW-35..41 |
 | Cooperative scheduler (task table, wrap-safe timing, statistics) | ✅ | ✅ HW-43..45 |
 | Scheduler integration: task control, ADC watch task | ✅ | ✅ HW-46..49 |
-| System diagnostics (state, init health, CPU/idle stats) | ✅ | ⏳ pending |
-| Sleep mode: idle WFI + `sleep` with B1/UART wake-up | ✅ | ⏳ pending (current saving needs an ammeter) |
+| System diagnostics (state, init health, CPU/idle stats) | ✅ | ✅ HW-50..51 |
+| Sleep mode: idle WFI + `sleep` with B1/UART wake-up | ✅ | ✅ HW-52..54 (current saving not measured: no ammeter) |
+| Error handling: HardFault capture, watchdog (IWDG), stack high-water mark | ✅ | ⏳ pending |
+| Static analysis (cppcheck 2.13: warning/style/performance/portability) | ✅ 0 findings | n/a |
+| Automated hardware-in-the-loop test script (`hil_test.py`) | ✅ parser self-test | ⏳ pending |
 | Host unit tests | ✅ 78/78 pass | n/a |
 
 ## UART command reference (115200 8N1, ST-LINK virtual COM port)
@@ -57,6 +60,8 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | `adc watch <ms>` / `adc watch off` | Print VDDA, die temperature and A0 periodically |
 | `sleep` | Sleep mode until B1 press or any key (tasks paused) |
 | `idle on\|off` | WFI in the main loop between scheduler passes |
+| `fault` / `fault clear` | Show / forget the HardFault record from the previous run |
+| `fault test hardfault\|hang` | Fault injection: HardFault capture, watchdog reset |
 | `rxpause` | Test hook: stop reading UART RX for 5 s |
 | `reboot` | Software reset |
 
@@ -68,6 +73,13 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 make          # needs arm-none-eabi-gcc; outputs build/firmware.{elf,bin,hex}
 make size
 make test     # host unit tests (native gcc + ASan/UBSan)
+```
+
+Hardware-in-the-loop test (on the PC, board connected by USB only):
+
+```sh
+pip install pyserial
+python Tests/hardware_tests/hil_test.py COM5 --fault-tests
 ```
 
 Flashing: copy `build/firmware.bin` onto the board's `NODE_F030R8` USB drive.

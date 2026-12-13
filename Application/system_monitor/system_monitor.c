@@ -9,6 +9,7 @@
 #include "button.h"
 #include "console.h"
 #include "led_control.h"
+#include "iwdg.h"
 
 #define IDLE_WINDOW_US      1000000UL
 #define FAILED_LIST_MAX     48U
@@ -154,6 +155,7 @@ void system_monitor_sleep_until_wake(sleep_result_t *out)
     {
         power_sleep_wfi();                  /* any interrupt resumes here */
         r.wakeups++;
+        iwdg_refresh();                     /* SysTick wakes us every 1 ms */
 
         if (button_get_edge_count() != start_edge)
         {

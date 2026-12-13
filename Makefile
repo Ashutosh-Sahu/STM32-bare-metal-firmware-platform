@@ -23,6 +23,7 @@ LDSCRIPT := Core/linker/STM32F030R8_FLASH.ld
 C_SRCS := \
     Core/main.c \
     Core/system_init.c \
+    Core/fault.c \
     Drivers/rcc/rcc.c \
     Drivers/gpio/gpio.c \
     Drivers/systick/systick.c \
@@ -32,6 +33,7 @@ C_SRCS := \
     Drivers/adc/adc.c \
     Drivers/pwm/pwm.c \
     Drivers/power/power.c \
+    Drivers/iwdg/iwdg.c \
     Application/button/button.c \
     Application/console/console.c \
     Application/led_control/led_control.c \
@@ -65,6 +67,7 @@ INCLUDES := \
     -IDrivers/adc \
     -IDrivers/pwm \
     -IDrivers/power \
+    -IDrivers/iwdg \
     -IApplication/button \
     -IApplication/console \
     -IApplication/led_control \

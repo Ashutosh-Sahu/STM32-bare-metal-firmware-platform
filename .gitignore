@@ -28,3 +28,9 @@ Thumbs.db
 .env
 *.pem
 *.key
+
+# Python
+__pycache__/
+*.pyc
+
+# HIL test reports are generated on the PC; commit selected ones deliberately

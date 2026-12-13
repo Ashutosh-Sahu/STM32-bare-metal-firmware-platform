@@ -83,6 +83,7 @@ static void task_selftest(uint32_t now_ms)
         console_write(" in ");
         console_write_u32(elapsed);
         console_writeln(" ms (period 500 ms)");
+        console_writeln("[SELFTEST FAIL] halted; the watchdog resets the MCU in ~2 s");
         for (;;)
         {
         }

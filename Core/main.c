@@ -17,6 +17,10 @@
  *     6. app tasks     TIM6 + scheduler task table (last, so no task
  *                      starts "late"), then the scheduler loop forever
  *
+ *   Robustness (Day 12): HardFaults are captured (fault.c) and reported
+ *   after the automatic reset; an independent watchdog (~2 s) resets the
+ *   MCU if the main loop ever stops completing scheduler passes.
+ *
  *   Clock fault (no 48 MHz): LD2 blinks at 5 Hz and nothing else runs.
  */
 #include <stdbool.h>
@@ -35,6 +39,8 @@
 #include "pwm_control.h"
 #include "app_tasks.h"
 #include "system_monitor.h"
+#include "fault.h"
+#include "iwdg.h"
 #include "cli.h"
 #include "soft_timer.h"
 
@@ -67,6 +73,19 @@ static void print_banner(void)
     console_write_hex(system_reset_flags());
     console_writeln("  - decoded by 'status'");
     console_write_kv("SYSCLK [Hz]: ", rcc_get_sysclk_hz());
+    if ((system_reset_flags() & RCC_CSR_IWDGRSTF) != 0U)
+    {
+        console_writeln("[!] previous run was reset by the WATCHDOG (main loop stalled)");
+    }
+    if (fault_has_record())
+    {
+        const fault_record_t *f = fault_get_record();
+        console_write("[!] previous run ended in a HARDFAULT at PC=");
+        console_write_hex(f->pc);
+        console_write(" LR=");
+        console_write_hex(f->lr);
+        console_writeln("  - see 'fault'");
+    }
 }
 
 static void warn_if_failed(fw_status_t st, const char *what)
@@ -82,6 +101,8 @@ static void warn_if_failed(fw_status_t st, const char *what)
 
 int main(void)
 {
+    stack_paint();                              /* first: measure all later stack use */
+    fault_init();                               /* pick up a HardFault record, if any */
     (void)system_init();
     (void)systick_init(SystemCoreClock, TICK_HZ);
 
@@ -115,11 +136,15 @@ int main(void)
         fault_blink_forever();
     }
     led_control_set_mode(LED_MODE_BLINK, systick_get_ms());
+
+    /* Watchdog last: from here on the main loop must keep running. */
+    warn_if_failed(iwdg_start(), "watchdog");
     system_monitor_set_running();
 
     for (;;)
     {
         app_tasks_run(systick_get_ms());
+        iwdg_refresh();                     /* proves a full scheduler pass ran */
         system_monitor_idle();              /* WFI until the next interrupt */
     }
 }

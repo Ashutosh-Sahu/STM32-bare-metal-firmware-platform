@@ -52,7 +52,7 @@ fw_status_t usart_write(USART_TypeDef *usart, const uint8_t *data, size_t len);
 fw_status_t usart_write_str(USART_TypeDef *usart, const char *str);
 
 /** @brief  Wait until the last byte has left the shift register (TC). */
-fw_status_t usart_flush(USART_TypeDef *usart);
+fw_status_t usart_flush(const USART_TypeDef *usart);
 
 /**
  * @brief  Non-blocking receive. Also detects, counts and clears RX errors.

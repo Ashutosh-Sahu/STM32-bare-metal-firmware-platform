@@ -54,12 +54,17 @@ Each item is marked **PASS** only after it has been observed on the real board.
 | HW-47 | Day 10 | `task disable led`, `task enable led`, `task disable cli`, `task period selftest 5000`, `task period cli 10`, `task disable foo` | LED freezes then resumes; cli disable refused; selftest RUNS grow every 5 s; cli period 10 rejected (max 5); unknown task error | **PASS** (2026-12-14, user: "everything worked") |
 | HW-48 | Day 10 | `adc watch 1000`; while lines print, type `upt` slowly and then `ime` + Enter; then `adc watch off` | One `[adc]` line per second; your partial input is re-shown after each line; `uptime` runs; output stops after `watch off` | **PASS** (2026-12-14, user: "everything worked") |
 | HW-49 | Day 10 | `rxpause` is NOT used: just paste the 200-digit line and press Enter, then `status` | `line too long` error; `rx buffer dropped` unchanged, overrun 0: the 2 ms CLI task keeps up with a full-speed paste | **PASS** (2026-12-14, user: "everything worked") |
-| HW-50 | Day 11 | Flash Day 11 `firmware.bin`, RESET, wait ~5 s, `status` | v0.11.0; `state : RUNNING`; idle sleep shows a high % asleep (most of the time) and ~1000-2000 wake-ups/s; selftest passes counting | Pending |
-| HW-51 | Day 11 | `idle off`, wait 2 s, `status`; then `idle on` | With idle off the sleep line says `off`; everything still works; `idle on` restores WFI | Pending |
-| HW-52 | Day 11 | `sleep`, wait ~10 s, press B1 | LD2 dark while asleep; wakes on B1 with "Woke up by B1"; duration ~10000 ms; LD2 mode restored; `[B1] press` notice appears | Pending |
-| HW-53 | Day 11 | `sleep`, wait ~10 s, press any key | "Woke up by UART RX interrupt"; the key is not executed as a command | Pending |
-| HW-54 | Day 11 | `sleep` for ~30 s, wake, then wait 15 s | No `[SELFTEST FAIL]`: the TIM6 check uses the real elapsed time, so paused tasks are not a false alarm | Pending |
-| HW-55 | Day 11 (optional) | Only with a multimeter: remove jumper JP6 (IDD) and measure MCU current in mA with `idle on` vs `idle off` | Lower current with `idle on`. Implemented but NOT hardware-verified without a meter | Optional |
+| HW-50 | Day 11 | Flash Day 11 `firmware.bin`, RESET, wait ~5 s, `status` | v0.11.0; `state : RUNNING`; idle sleep shows a high % asleep (most of the time) and ~1000-2000 wake-ups/s; selftest passes counting | **PASS** (2026-12-14, user: "done everything") |
+| HW-51 | Day 11 | `idle off`, wait 2 s, `status`; then `idle on` | With idle off the sleep line says `off`; everything still works; `idle on` restores WFI | **PASS** (2026-12-14, user: "done everything") |
+| HW-52 | Day 11 | `sleep`, wait ~10 s, press B1 | LD2 dark while asleep; wakes on B1 with "Woke up by B1"; duration ~10000 ms; LD2 mode restored; `[B1] press` notice appears | **PASS** (2026-12-14, user: "done everything") |
+| HW-53 | Day 11 | `sleep`, wait ~10 s, press any key | "Woke up by UART RX interrupt"; the key is not executed as a command | **PASS** (2026-12-14, user: "done everything") |
+| HW-54 | Day 11 | `sleep` for ~30 s, wake, then wait 15 s | No `[SELFTEST FAIL]`: the TIM6 check uses the real elapsed time, so paused tasks are not a false alarm | **PASS** (2026-12-14, user: "done everything") |
+| HW-55 | Day 11 (optional) | Only with a multimeter: remove jumper JP6 (IDD) and measure MCU current in mA with `idle on` vs `idle off` | Lower current with `idle on`. Implemented but NOT hardware-verified without a meter | Not measured (no ammeter) - implemented, not hardware-verified |
+| HW-56 | Day 12 | Flash Day 12 `firmware.bin`, RESET, `status` | v0.12.0; `watchdog (IWDG) : running`; `stack : max N of 7192 bytes` with N well below half; `last HardFault : none` | Pending |
+| HW-57 | Day 12 | `fault test hardfault` | Board resets by itself; banner shows `[!] previous run ended in a HARDFAULT at PC=0x...`; `fault` prints the stacked registers | Pending |
+| HW-58 | Day 12 | `fault test hang` | Board resets after ~2 s (watchdog); banner shows `[!] ... reset by the WATCHDOG`; `status` reset cause includes IWDG | Pending |
+| HW-59 | Day 12 | `sleep` for 10 s, wake with a key | No watchdog reset during sleep (the sleep loop refreshes it) | Pending |
+| HW-60 | Day 12 | Automated HIL test: `pip install pyserial`, close PuTTY, then `python Tests\hardware_tests\hil_test.py COMx --fault-tests` | All checks PASS; report saved in `Documentation\test_reports\hil_<date>.txt` | Pending |
 
 ## How to flash (no extra tools needed)
 
@@ -170,3 +175,18 @@ interrupt wakes the core. STOP/STANDBY are intentionally not implemented
 measures the time spent in WFI, which is the real idle share of the CPU.
 The current saving itself can only be confirmed with an ammeter on JP6;
 without one it is reported as implemented but not hardware-verified.
+
+## Notes on HW-56..HW-60 (Day 12)
+
+Error handling added: HardFault capture across reset (the stacked PC/LR
+identify the faulting instruction; look PC up with
+`arm-none-eabi-addr2line -e build/firmware.elf <PC>` or in the map file),
+an independent watchdog (~2 s nominal, LSI-based so +/- ~30 %) refreshed
+once per scheduler pass, and a stack high-water mark (painted stack).
+`fault test ...` commands inject the faults deliberately so the recovery
+paths are proven on real hardware, not only in theory.
+
+`hil_test.py` automates most of this checklist over the virtual COM port.
+Without `--fault-tests` it never resets the board except via `reboot`.
+`python Tests/hardware_tests/hil_test.py --selftest` checks the script's
+parsers on captured board output without any hardware.

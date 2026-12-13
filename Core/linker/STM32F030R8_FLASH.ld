@@ -106,6 +106,18 @@ SECTIONS
         __bss_end__ = _ebss;
     } >RAM
 
+    /* Not initialised by the startup code: keeps its content across a
+     * software or watchdog reset (used for the HardFault record). */
+    .noinit (NOLOAD) :
+    {
+        . = ALIGN(4);
+        _snoinit = .;
+        *(.noinit)
+        *(.noinit*)
+        . = ALIGN(8);
+        _enoinit = .;
+    } >RAM
+
     /* Reservation check: fails the link if stack (and heap) do not fit. */
     ._user_heap_stack :
     {
