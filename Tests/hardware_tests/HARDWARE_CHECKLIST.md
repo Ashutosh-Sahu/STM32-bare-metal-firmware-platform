@@ -195,3 +195,12 @@ Note on reset flags: on STM32F0 a software reset (`reboot`, HardFault
 recovery) and a watchdog reset are also driven out on the NRST pin, so
 PINRSTF is set together with SFTRSTF / IWDGRSTF ("NRST-PIN SOFTWARE",
 "NRST-PIN IWDG"). This is expected hardware behaviour.
+
+## Regression after the PWM measurement fix (2026-12-14)
+
+HIL run `Documentation/test_reports/hil_20261214_023218.txt`: 37/37 checks
+(fault tests not repeated). Measured duty 24.90 % / 75.00 % for 25 % / 75 %
+(was 26.40 % / 76.40 %). Samples per 200 ms window: 208,523 / 208,521, now
+independent of the duty cycle (was 238,522 / 247,766), confirming that the
+loop timing no longer depends on the pin level. The run started from a
+power-up: reset cause `POWER-ON NRST-PIN`.
