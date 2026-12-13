@@ -2,8 +2,8 @@
  * @file    main.c
  * @brief   Application entry point.
  *
- * Milestone 7 (Day 7): ADC - VDDA via VREFINT, die temperature, PA0 (A0);
- * on top of the UART command-line interface from Day 6.
+ * Milestone 8 (Day 8): TIM3 hardware PWM on PA6 (D12) with self-measurement
+ * and optional LD2 brightness mirror; ADC (Day 7) and the UART CLI (Day 6).
  *
  *   - Boot banner at 115200 8N1 (version, reset flags, clock), then a
  *     "> " prompt. Type 'help' for the command list.
@@ -30,6 +30,7 @@
 #include "console.h"
 #include "led_control.h"
 #include "analog.h"
+#include "pwm_control.h"
 #include "cli.h"
 #include "soft_timer.h"
 
@@ -107,6 +108,7 @@ int main(void)
     (void)button_init(systick_get_ms());
     led_control_init();
     const fw_status_t adc_status = analog_init();
+    const fw_status_t pwm_status = pwm_control_init();
 
     if (timer_periodic_init(TIM6_PERIOD_US, on_tim6_period, TIM6_NVIC_PRIORITY) != FW_OK)
     {
@@ -120,6 +122,10 @@ int main(void)
     if (adc_status != FW_OK)
     {
         console_writeln("[WARN] ADC init failed - 'adc' commands unavailable");
+    }
+    if (pwm_status != FW_OK)
+    {
+        console_writeln("[WARN] PWM init failed - 'pwm' commands unavailable");
     }
     cli_init();
 

@@ -9,7 +9,8 @@
 
 #define LED_FAST_HALF_PERIOD_MS     125U
 
-static led_mode_t   s_mode = LED_MODE_OFF;
+/* volatile: read by the TIM3 PWM-mirror ISR (pwm_control.c). */
+static volatile led_mode_t s_mode = LED_MODE_OFF;
 static soft_timer_t s_fast_timer;
 
 void led_control_init(void)
@@ -35,9 +36,10 @@ void led_control_set_mode(led_mode_t mode, uint32_t now_ms)
         case LED_MODE_BLINK_FAST:
             soft_timer_start(&s_fast_timer, now_ms, LED_FAST_HALF_PERIOD_MS, SOFT_TIMER_PERIODIC);
             break;
-        case LED_MODE_BLINK:
+        case LED_MODE_PWM_MIRROR:               /* pwm_control's ISR drives it */
+        case LED_MODE_BLINK:                    /* TIM6 events drive it */
         default:
-            break;                              /* TIM6 events drive it */
+            break;
     }
 }
 
@@ -65,6 +67,7 @@ const char *led_control_mode_name(led_mode_t mode)
         case LED_MODE_ON:         return "on";
         case LED_MODE_BLINK:      return "blink 1 Hz (TIM6)";
         case LED_MODE_BLINK_FAST: return "blink 4 Hz (soft timer)";
+        case LED_MODE_PWM_MIRROR: return "PWM mirror (brightness = PWM duty)";
         default:                  return "?";
     }
 }

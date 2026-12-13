@@ -35,4 +35,21 @@ typedef struct
  */
 fw_status_t timer_calc_period(uint32_t timer_clk_hz, uint32_t period_us, timer_calc_result_t *out);
 
+/**
+ * @brief  Compute PSC/ARR for an update event at @p freq_hz (e.g. a PWM
+ *         frequency). Same rules and limits as timer_calc_period().
+ */
+fw_status_t timer_calc_frequency(uint32_t timer_clk_hz, uint32_t freq_hz, timer_calc_result_t *out);
+
+/** @brief  Frequency produced by PSC/ARR, in milli-hertz (rounded). */
+uint32_t timer_calc_actual_freq_mhz(uint32_t timer_clk_hz, uint16_t psc, uint16_t arr);
+
+/**
+ * @brief  Compare value for a PWM duty in per-mille (0..1000) in PWM mode 1
+ *         (output active while CNT < CCR). 0 -> always low; 1000 -> ARR+1,
+ *         which never matches, so the output stays high (100 %).
+ *         Values above 1000 are clamped. Rounded to the nearest count.
+ */
+uint32_t timer_calc_pwm_ccr(uint16_t arr, uint32_t duty_permille);
+
 #endif /* TIMER_CALC_H */

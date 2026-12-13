@@ -25,8 +25,9 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | Reset-cause reporting, printf-free formatting | ✅ | ✅ HW-13 (pin reset) |
 | Interrupt-driven UART RX + lock-free ring buffer | ✅ | ✅ HW-19..22 |
 | UART command-line interface | ✅ | ✅ HW-23..29 |
-| ADC: VDDA (VREFINT), die temperature (approx.), A0 + self-test | ✅ | ⏳ pending |
-| Host unit tests | ✅ 64/64 pass | n/a |
+| ADC: VDDA (VREFINT), die temperature (approx.), A0 + self-test | ✅ | ✅ HW-30..34 |
+| TIM3 PWM on PA6 (D12), self-measurement, LD2 brightness mirror | ✅ | ⏳ pending |
+| Host unit tests | ✅ 68/68 pass | n/a |
 
 ## UART command reference (115200 8N1, ST-LINK virtual COM port)
 
@@ -40,10 +41,15 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | `button count` | B1 debounced presses and raw EXTI edges |
 | `adc read` | VDDA (mV), approximate die temperature, A0 (PA0) raw and mV |
 | `adc selftest` | Wire-free ADC check on PA0 using internal pull-down/pull-up |
+| `pwm set <0-100>` | PWM duty in % on PA6 (D12), starts the output |
+| `pwm freq <1-100000>` | PWM frequency in Hz (duty kept) |
+| `pwm stop` | Stop PWM, PA6 driven low |
+| `pwm status` | Configuration + duty/frequency measured on the pin itself |
+| `pwm led on\|off` | Mirror the PWM on LD2 to show brightness |
 | `rxpause` | Test hook: stop reading UART RX for 5 s |
 | `reboot` | Software reset |
 
-PWM, scheduler and sleep commands arrive in later milestones.
+Scheduler and sleep commands arrive in later milestones.
 
 ## Build
 

@@ -34,11 +34,18 @@ Each item is marked **PASS** only after it has been observed on the real board.
 | HW-27 | Day 6 | Type `upt` (no Enter), press B1, then type `ime` and Enter | `[B1] press #N` on its own line, prompt re-shows `upt`, then `uptime` runs | **PASS** (2026-12-13, user: "everything passed") |
 | HW-28 | Day 6 | `status`, then `reboot`, then `status` again | Second `status` shows reset cause SOFTWARE | **PASS** (2026-12-13, user: "everything passed") |
 | HW-29 | Day 6 | `rxpause`, then paste the 200-character digit line within 5 s | `buffered=128 dropped(total)=72`; the 128 characters then reach the CLI as one over-long line -> `line too long` | **PASS** (2026-12-13, user: "everything passed") |
-| HW-30 | Day 7 | Flash Day 7 `firmware.bin`, RESET, `help` | Banner v0.7.0, no `[WARN] ADC init failed`; `help` lists `adc read\|selftest` | Pending |
-| HW-31 | Day 7 | `adc read` three times, a few seconds apart | VDDA between 3200 and 3400 mV (board 3.3 V regulator); readings stable within a few counts | Pending |
-| HW-32 | Day 7 | Read `die temp` at rest, then hold a finger on the STM32 chip for ~30 s and `adc read` again | Plausible value (room temp to ~15 C above); rises a little with the finger. Approximate only | Pending |
-| HW-33 | Day 7 | With nothing connected to A0, `adc selftest` | `PASS`: pull-down raw <= 200, pull-up raw >= 3895 | Pending |
-| HW-34 | Day 7 | `status` | `ADC timeouts : 0` | Pending |
+| HW-30 | Day 7 | Flash Day 7 `firmware.bin`, RESET, `help` | Banner v0.7.0, no `[WARN] ADC init failed`; `help` lists `adc read\|selftest` | **PASS** (2026-12-13) v0.7.0, ADC init OK |
+| HW-31 | Day 7 | `adc read` three times, a few seconds apart | VDDA between 3200 and 3400 mV (board 3.3 V regulator); readings stable within a few counts | **PASS** (2026-12-13) VDDA 3302 mV in 5 reads; VREFINT raw 1525 every time (factory 1526) |
+| HW-32 | Day 7 | Read `die temp` at rest, then hold a finger on the STM32 chip for ~30 s and `adc read` again | Plausible value (room temp to ~15 C above); rises a little with the finger. Approximate only | **PASS** (2026-12-13) 34.85 C at rest (TS raw 1747, TS_CAL1 1774), 38.03 C with finger |
+| HW-33 | Day 7 | With nothing connected to A0, `adc selftest` | `PASS`: pull-down raw <= 200, pull-up raw >= 3895 | **PASS** (2026-12-13) pull-down raw 2, pull-up raw 4088 |
+| HW-34 | Day 7 | `status` | `ADC timeouts : 0` | **PASS** (2026-12-13) ADC timeouts 0; TIM6 945 @ 472928 ms (= 1 per 500 ms) |
+| HW-35 | Day 8 | Flash Day 8 `firmware.bin`, RESET, `pwm status` | v0.8.0, no PWM warning; stopped, PSC 0, ARR 47999 (1 kHz); measured duty 0.00 %, freq 0 Hz | Pending |
+| HW-36 | Day 8 | `pwm set 25`, `pwm status`; then `pwm set 50`, `pwm set 75` with `pwm status` each | Measured duty within +/-1 % of 25/50/75; measured freq 1000 Hz +/-5 Hz | Pending |
+| HW-37 | Day 8 | `pwm set 0` and `pwm set 100`, `pwm status` after each | 0.00 % and 100.00 % (freq 0 Hz: constant level, no edges) | Pending |
+| HW-38 | Day 8 | `pwm freq 50`, `pwm set 50`, `pwm status`; then `pwm freq 10000`, `pwm status` | ~50 Hz and ~10000 Hz measured; duty stays ~50 % across the frequency change | Pending |
+| HW-39 | Day 8 | `pwm freq 1000`, `pwm led on`, then `pwm set 5`, `pwm set 50`, `pwm set 100` | LD2 brightness visibly increases; no flicker at 1 kHz | Pending |
+| HW-40 | Day 8 | With mirror on: `led on`, then `pwm led on`, then `pwm stop` | `led on` takes the LED back (steady); `pwm stop` turns LD2 dark; PA6 measured 0 % | Pending |
+| HW-41 | Day 8 | Invalid input: `pwm set 101`, `pwm set -5`, `pwm set 50%`, `pwm freq 0`, `pwm freq 200000`, `pwm` | Clear error / usage message for each; PWM state unchanged | Pending |
 
 ## How to flash (no extra tools needed)
 
@@ -112,3 +119,14 @@ slope; treat it as an estimate of the DIE temperature, not room temperature.
 The PA0 self-test reads the pin while the GPIO's internal pull-up/pull-down
 drive it; it relies on the ADC input being connected to the pad in input
 mode, which this test itself demonstrates on real silicon.
+
+## Notes on HW-35..HW-41 (Day 8)
+
+PA6 (Arduino D12) carries TIM3_CH1 (AF1). No probe is needed: `pwm status`
+samples PA6's own input data register for 200 ms (SysTick-timed, so
+independent of TIM3) and reports the fraction of HIGH samples (duty) and
+rising edges per second (frequency). The input buffer stays active when the
+pin is in alternate-function mode. With a multimeter, D12 should read
+about duty x 3.3 V in DC mode; with an oscilloscope the waveform can be seen
+directly (optional). LD2 (PA5) has no timer channel, so its brightness is a
+software mirror driven by TIM3's update and compare interrupts.

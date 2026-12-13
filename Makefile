@@ -30,11 +30,13 @@ C_SRCS := \
     Drivers/timer/timer_periodic.c \
     Drivers/usart/usart.c \
     Drivers/adc/adc.c \
+    Drivers/pwm/pwm.c \
     Application/button/button.c \
     Application/console/console.c \
     Application/led_control/led_control.c \
     Application/cli/cli.c \
     Application/analog/analog.c \
+    Application/pwm_control/pwm_control.c \
     Utils/debounce/debounce.c \
     Utils/soft_timer/soft_timer.c \
     Utils/timer_calc/timer_calc.c \
@@ -57,11 +59,13 @@ INCLUDES := \
     -IDrivers/timer \
     -IDrivers/usart \
     -IDrivers/adc \
+    -IDrivers/pwm \
     -IApplication/button \
     -IApplication/console \
     -IApplication/led_control \
     -IApplication/cli \
     -IApplication/analog \
+    -IApplication/pwm_control \
     -IUtils/time_utils \
     -IUtils/debounce \
     -IUtils/soft_timer \

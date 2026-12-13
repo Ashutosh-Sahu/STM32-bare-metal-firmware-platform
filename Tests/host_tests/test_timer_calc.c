@@ -94,6 +94,49 @@ static void test_rejects_out_of_range(void)
     TEST_ASSERT_EQ_U32(FW_ERR_PARAM, timer_calc_period(F_48MHZ, 90000000U, &r)); /* > 89.47 s */
 }
 
+static void test_frequency_1khz(void)
+{
+    timer_calc_result_t r;
+    TEST_ASSERT_EQ_U32(FW_OK, timer_calc_frequency(F_48MHZ, 1000U, &r));
+    TEST_ASSERT_EQ_U32(0U, r.psc);
+    TEST_ASSERT_EQ_U32(47999U, r.arr);              /* 48000 duty steps */
+    TEST_ASSERT_EQ_U32(1U, r.exact);
+    TEST_ASSERT_EQ_U32(1000000U, timer_calc_actual_freq_mhz(F_48MHZ, r.psc, r.arr));
+}
+
+static void test_frequency_range(void)
+{
+    timer_calc_result_t r;
+    TEST_ASSERT_EQ_U32(FW_OK, timer_calc_frequency(F_48MHZ, 1U, &r));        /* 1 Hz */
+    TEST_ASSERT_EQ_U32(1000U, timer_calc_actual_freq_mhz(F_48MHZ, r.psc, r.arr));
+    TEST_ASSERT_EQ_U32(FW_OK, timer_calc_frequency(F_48MHZ, 100000U, &r));   /* 100 kHz */
+    TEST_ASSERT_EQ_U32(479U, r.arr);                                          /* 480 steps */
+    TEST_ASSERT_EQ_U32(FW_ERR_PARAM, timer_calc_frequency(F_48MHZ, 0U, &r));
+    TEST_ASSERT_EQ_U32(FW_ERR_PARAM, timer_calc_frequency(F_48MHZ, 30000000U, &r)); /* 1 tick */
+}
+
+static void test_frequency_inexact(void)
+{
+    timer_calc_result_t r;
+    /* 48 MHz / 7 Hz = 6857142.86 ticks: cannot be exact; error tiny. */
+    TEST_ASSERT_EQ_U32(FW_OK, timer_calc_frequency(F_48MHZ, 7U, &r));
+    TEST_ASSERT_EQ_U32(0U, r.exact);
+    const uint32_t f = timer_calc_actual_freq_mhz(F_48MHZ, r.psc, r.arr);
+    TEST_ASSERT(f >= 6999U && f <= 7001U);                                   /* 7.000 Hz +/- 1 mHz */
+}
+
+static void test_pwm_ccr(void)
+{
+    TEST_ASSERT_EQ_U32(0U, timer_calc_pwm_ccr(47999U, 0U));
+    TEST_ASSERT_EQ_U32(24000U, timer_calc_pwm_ccr(47999U, 500U));     /* 50 %  */
+    TEST_ASSERT_EQ_U32(12000U, timer_calc_pwm_ccr(47999U, 250U));     /* 25 %  */
+    TEST_ASSERT_EQ_U32(48000U, timer_calc_pwm_ccr(47999U, 1000U));    /* ARR+1: 100 % */
+    TEST_ASSERT_EQ_U32(48000U, timer_calc_pwm_ccr(47999U, 5000U));    /* clamped */
+    TEST_ASSERT_EQ_U32(65536U, timer_calc_pwm_ccr(65535U, 1000U));    /* no overflow */
+    TEST_ASSERT_EQ_U32(240U, timer_calc_pwm_ccr(479U, 500U));         /* 100 kHz, 50 % */
+    TEST_ASSERT_EQ_U32(5U, timer_calc_pwm_ccr(479U, 10U));            /* 4.8 -> 5 (rounded) */
+}
+
 void run_timer_calc_tests(void)
 {
     printf("timer_calc\n");
@@ -104,4 +147,8 @@ void run_timer_calc_tests(void)
     RUN_TEST(test_exact_divider_preferred);
     RUN_TEST(test_inexact_period_reported);
     RUN_TEST(test_rejects_out_of_range);
+    RUN_TEST(test_frequency_1khz);
+    RUN_TEST(test_frequency_range);
+    RUN_TEST(test_frequency_inexact);
+    RUN_TEST(test_pwm_ccr);
 }

@@ -17,6 +17,8 @@
 #include "led_control.h"
 #include "analog.h"
 #include "adc.h"
+#include "pwm.h"
+#include "pwm_control.h"
 #include "cli_line.h"
 #include "cli_parse.h"
 #include "cli_dispatch.h"
@@ -107,6 +109,7 @@ static cli_result_t cmd_led(int argc, char *argv[]);
 static cli_result_t cmd_button(int argc, char *argv[]);
 static cli_result_t cmd_rxpause(int argc, char *argv[]);
 static cli_result_t cmd_adc(int argc, char *argv[]);
+static cli_result_t cmd_pwm(int argc, char *argv[]);
 static cli_result_t cmd_reboot(int argc, char *argv[]);
 
 static const cli_command_t s_commands[] = {
@@ -117,6 +120,7 @@ static const cli_command_t s_commands[] = {
     { "led",     "led on|off|toggle|blink|fast", "Control user LED LD2",                   cmd_led     },
     { "button",  "button count",                 "User button B1 press/edge counters",     cmd_button  },
     { "adc",     "adc read|selftest",            "Supply, temperature, A0 / ADC self-test", cmd_adc     },
+    { "pwm",     "pwm set <0-100>|freq <hz>|stop|status|led on|off", "PWM on PA6 (D12)", cmd_pwm },
     { "rxpause", "rxpause",                      "Test: stop reading UART RX for 5 s",     cmd_rxpause },
     { "reboot",  "reboot",                       "Software reset (NVIC_SystemReset)",      cmd_reboot  },
 };
@@ -131,6 +135,7 @@ static cli_result_t cmd_help(int argc, char *argv[])
     {
         console_write("  ");
         print_pad(s_commands[i].usage, 32U);
+        console_put_char(' ');
         console_writeln(s_commands[i].help);
     }
     return CLI_OK;
@@ -186,6 +191,10 @@ static cli_result_t cmd_status(int argc, char *argv[])
     console_write_kv("button raw edges  : ", button_get_edge_count());
     console_write_kv("TIM6 interrupts   : ", timer_periodic_get_count());
     console_write_kv("ADC timeouts      : ", adc_get_timeout_count());
+    console_write("PWM (PA6)         : ");
+    console_write(pwm_is_running() ? "running, duty " : "stopped, duty ");
+    console_write_u32(pwm_get_duty_permille(PWM_CONTROL_CHANNEL) / 10U);
+    console_writeln(" %");
     console_writeln("-- uart --");
     console_write_kv("overrun errors    : ", err.overrun);
     console_write_kv("framing errors    : ", err.framing);
@@ -270,6 +279,102 @@ static cli_result_t cmd_adc(int argc, char *argv[])
         console_writeln(t.passed ? "ADC self-test PASS (expects <=200 and >=3895)"
                                  : "ADC self-test FAIL (expects <=200 and >=3895; is A0 connected?)");
         return t.passed ? CLI_OK : CLI_ERR_FAILED;
+    }
+    return CLI_ERR_USAGE;
+}
+
+/* Frequency in milli-hertz -> "1000.000 Hz". */
+static void print_mhz(uint32_t mhz)
+{
+    console_write_u32(mhz / 1000U);
+    console_put_char('.');
+    print_u32_pad(mhz % 1000U, 3U);
+    console_write(" Hz");
+}
+
+static void print_pwm_config(void)
+{
+    console_write("PWM      : ");
+    console_write(pwm_is_running() ? "running" : "stopped (PA6 low)");
+    console_write(", duty ");
+    console_write_u32(pwm_get_duty_permille(PWM_CONTROL_CHANNEL) / 10U);
+    console_write(" %, freq ");
+    print_mhz(pwm_get_frequency_mhz());
+    console_writeln("");
+    console_write("TIM3     : PSC ");
+    console_write_u32(pwm_get_psc());
+    console_write(", ARR ");
+    console_write_u32(pwm_get_arr());
+    console_write(", CCR1 ");
+    console_write_u32(pwm_get_ccr(PWM_CONTROL_CHANNEL));
+    console_write(" (");
+    console_write_u32((uint32_t)pwm_get_arr() + 1U);
+    console_writeln(" duty steps)");
+    console_write("LD2      : ");
+    console_writeln(pwm_control_led_mirror_enabled() ? "mirrors PWM" : "not mirroring");
+}
+
+static cli_result_t cmd_pwm(int argc, char *argv[])
+{
+    uint32_t value;
+
+    if ((argc == 3) && cli_streq_nocase(argv[1], "set"))
+    {
+        if (!cli_parse_u32(argv[2], 0U, 100U, &value))
+        {
+            console_writeln("error: duty must be a whole number 0..100");
+            return CLI_ERR_USAGE;
+        }
+        if (pwm_control_set_percent(value) != FW_OK) { return CLI_ERR_FAILED; }
+        print_pwm_config();
+        return CLI_OK;
+    }
+    if ((argc == 3) && cli_streq_nocase(argv[1], "freq"))
+    {
+        if (!cli_parse_u32(argv[2], PWM_FREQ_MIN_HZ, PWM_FREQ_MAX_HZ, &value))
+        {
+            console_writeln("error: frequency must be 1..100000 Hz");
+            return CLI_ERR_USAGE;
+        }
+        if (pwm_control_set_frequency(value) != FW_OK) { return CLI_ERR_FAILED; }
+        print_pwm_config();
+        return CLI_OK;
+    }
+    if ((argc == 2) && cli_streq_nocase(argv[1], "stop"))
+    {
+        pwm_control_stop();
+        print_pwm_config();
+        return CLI_OK;
+    }
+    if ((argc == 2) && cli_streq_nocase(argv[1], "status"))
+    {
+        pwm_measurement_t m;
+        print_pwm_config();
+        if (pwm_control_measure(&m) != FW_OK) { return CLI_ERR_FAILED; }
+        console_write("measured : duty ");
+        print_centi((int32_t)(m.duty_permille * 10U));
+        console_write(" %, freq ");
+        print_mhz(m.freq_mhz);
+        console_write("  (PA6 sampled ");
+        console_write_u32(m.samples);
+        console_write(" times in ");
+        console_write_u32(m.window_ms);
+        console_writeln(" ms)");
+        return CLI_OK;
+    }
+    if ((argc == 3) && cli_streq_nocase(argv[1], "led"))
+    {
+        bool on;
+        if (cli_streq_nocase(argv[2], "on"))       { on = true; }
+        else if (cli_streq_nocase(argv[2], "off")) { on = false; }
+        else                                       { return CLI_ERR_USAGE; }
+        if (pwm_control_led_mirror(on) != FW_OK)   { return CLI_ERR_FAILED; }
+        if (!on)
+        {
+            led_control_set_mode(LED_MODE_OFF, s_now_ms);
+        }
+        print_pwm_config();
+        return CLI_OK;
     }
     return CLI_ERR_USAGE;
 }
