@@ -2,7 +2,8 @@
  * @file    main.c
  * @brief   Application entry point.
  *
- * Milestone 6 (Day 6): UART command-line interface.
+ * Milestone 7 (Day 7): ADC - VDDA via VREFINT, die temperature, PA0 (A0);
+ * on top of the UART command-line interface from Day 6.
  *
  *   - Boot banner at 115200 8N1 (version, reset flags, clock), then a
  *     "> " prompt. Type 'help' for the command list.
@@ -28,6 +29,7 @@
 #include "button.h"
 #include "console.h"
 #include "led_control.h"
+#include "analog.h"
 #include "cli.h"
 #include "soft_timer.h"
 
@@ -104,6 +106,7 @@ int main(void)
 
     (void)button_init(systick_get_ms());
     led_control_init();
+    const fw_status_t adc_status = analog_init();
 
     if (timer_periodic_init(TIM6_PERIOD_US, on_tim6_period, TIM6_NVIC_PRIORITY) != FW_OK)
     {
@@ -114,6 +117,10 @@ int main(void)
     led_control_set_mode(LED_MODE_BLINK, systick_get_ms());
 
     print_banner();
+    if (adc_status != FW_OK)
+    {
+        console_writeln("[WARN] ADC init failed - 'adc' commands unavailable");
+    }
     cli_init();
 
     soft_timer_t crosscheck;

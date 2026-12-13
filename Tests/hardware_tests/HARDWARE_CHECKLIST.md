@@ -27,13 +27,18 @@ Each item is marked **PASS** only after it has been observed on the real board.
 | HW-20 | Day 5 | Type `#`, then type about 20 characters within 5 s | Nothing echoes during the pause; then `[RX pause] done. buffered=20 dropped(total)=0` and the 20 characters echo | **PASS** (2026-12-12, user: "everything is okay") |
 | HW-21 | Day 5 | Type `#`, then paste ~300 characters within 5 s, then press `?` | `buffered=128`, dropped about 172; exactly the first 128 characters echo; `?` shows RX buffer peak 128 and UART overrun 0 | **PASS** (2026-12-12, user: "everything is okay") |
 | HW-22 | Day 5 | Without pausing, paste ~500 characters, then press `?` | All characters echo; `RX buffer dropped` unchanged since HW-21; UART overrun 0 | **PASS** (2026-12-12, user: "everything is okay") |
-| HW-23 | Day 6 | Flash Day 6 `firmware.bin`, press RESET, type `help` | Banner v0.6.0, `> ` prompt; `help` lists 8 commands | Pending |
-| HW-24 | Day 6 | `led on`, `led off`, `led toggle`, `led fast`, `led blink` | LD2 follows each command; reply `LED: <mode>` | Pending |
-| HW-25 | Day 6 | `led`, `led purple`, `led on extra`, `foo`, then `LED ON` | Usage / unknown-command errors for the first four; `LED ON` works (case-insensitive) | Pending |
-| HW-26 | Day 6 | Paste a line of 80 characters and press Enter | `error: line too long (max 63 characters) - ignored`; next command works | Pending |
-| HW-27 | Day 6 | Type `upt` (no Enter), press B1, then type `ime` and Enter | `[B1] press #N` on its own line, prompt re-shows `upt`, then `uptime` runs | Pending |
-| HW-28 | Day 6 | `status`, then `reboot`, then `status` again | Second `status` shows reset cause SOFTWARE | Pending |
-| HW-29 | Day 6 | `rxpause`, then paste the 200-character digit line within 5 s | `buffered=128 dropped(total)=72`; the 128 characters then reach the CLI as one over-long line -> `line too long` | Pending |
+| HW-23 | Day 6 | Flash Day 6 `firmware.bin`, press RESET, type `help` | Banner v0.6.0, `> ` prompt; `help` lists 8 commands | **PASS** (2026-12-13, user: "everything passed") |
+| HW-24 | Day 6 | `led on`, `led off`, `led toggle`, `led fast`, `led blink` | LD2 follows each command; reply `LED: <mode>` | **PASS** (2026-12-13, user: "everything passed") |
+| HW-25 | Day 6 | `led`, `led purple`, `led on extra`, `foo`, then `LED ON` | Usage / unknown-command errors for the first four; `LED ON` works (case-insensitive) | **PASS** (2026-12-13, user: "everything passed") |
+| HW-26 | Day 6 | Paste a line of 80 characters and press Enter | `error: line too long (max 63 characters) - ignored`; next command works | **PASS** (2026-12-13, user: "everything passed") |
+| HW-27 | Day 6 | Type `upt` (no Enter), press B1, then type `ime` and Enter | `[B1] press #N` on its own line, prompt re-shows `upt`, then `uptime` runs | **PASS** (2026-12-13, user: "everything passed") |
+| HW-28 | Day 6 | `status`, then `reboot`, then `status` again | Second `status` shows reset cause SOFTWARE | **PASS** (2026-12-13, user: "everything passed") |
+| HW-29 | Day 6 | `rxpause`, then paste the 200-character digit line within 5 s | `buffered=128 dropped(total)=72`; the 128 characters then reach the CLI as one over-long line -> `line too long` | **PASS** (2026-12-13, user: "everything passed") |
+| HW-30 | Day 7 | Flash Day 7 `firmware.bin`, RESET, `help` | Banner v0.7.0, no `[WARN] ADC init failed`; `help` lists `adc read\|selftest` | Pending |
+| HW-31 | Day 7 | `adc read` three times, a few seconds apart | VDDA between 3200 and 3400 mV (board 3.3 V regulator); readings stable within a few counts | Pending |
+| HW-32 | Day 7 | Read `die temp` at rest, then hold a finger on the STM32 chip for ~30 s and `adc read` again | Plausible value (room temp to ~15 C above); rises a little with the finger. Approximate only | Pending |
+| HW-33 | Day 7 | With nothing connected to A0, `adc selftest` | `PASS`: pull-down raw <= 200, pull-up raw >= 3895 | Pending |
+| HW-34 | Day 7 | `status` | `ADC timeouts : 0` | Pending |
 
 ## How to flash (no extra tools needed)
 
@@ -96,3 +101,14 @@ The CLI echoes characters itself (the line editor decides what to echo),
 so the terminal must have local echo OFF (PuTTY default). Lines are limited
 to 63 characters and 8 words; longer input is rejected, never truncated,
 so a cut-off command can never run with partial arguments.
+
+## Notes on HW-30..HW-34 (Day 7)
+
+VDDA is computed from the internal reference (VREFINT) and its factory
+value, so HW-31 checks the whole chain: ADC clock, calibration, internal
+channel routing, sampling time and the conversion formula. The temperature
+uses one factory point (TS_CAL1 at 30 C +/-5 C) and the datasheet's typical
+slope; treat it as an estimate of the DIE temperature, not room temperature.
+The PA0 self-test reads the pin while the GPIO's internal pull-up/pull-down
+drive it; it relies on the ADC input being connected to the pad in input
+mode, which this test itself demonstrates on real silicon.

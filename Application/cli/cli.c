@@ -15,6 +15,8 @@
 #include "console.h"
 #include "button.h"
 #include "led_control.h"
+#include "analog.h"
+#include "adc.h"
 #include "cli_line.h"
 #include "cli_parse.h"
 #include "cli_dispatch.h"
@@ -65,6 +67,19 @@ static void print_uptime(uint32_t ms)
     console_writeln(")");
 }
 
+/* Signed hundredths -> "-12.34" style. */
+static void print_centi(int32_t centi)
+{
+    uint32_t mag = (centi < 0) ? (uint32_t)(-(centi + 1)) + 1U : (uint32_t)centi;
+    if (centi < 0)
+    {
+        console_put_char('-');
+    }
+    console_write_u32(mag / 100U);
+    console_put_char('.');
+    print_u32_pad(mag % 100U, 2U);
+}
+
 static void print_reset_cause(uint32_t flags)
 {
     if (flags == 0U)                        { console_write(" none recorded"); }
@@ -91,6 +106,7 @@ static cli_result_t cmd_status(int argc, char *argv[]);
 static cli_result_t cmd_led(int argc, char *argv[]);
 static cli_result_t cmd_button(int argc, char *argv[]);
 static cli_result_t cmd_rxpause(int argc, char *argv[]);
+static cli_result_t cmd_adc(int argc, char *argv[]);
 static cli_result_t cmd_reboot(int argc, char *argv[]);
 
 static const cli_command_t s_commands[] = {
@@ -100,6 +116,7 @@ static const cli_command_t s_commands[] = {
     { "status",  "status",                       "System diagnostics",                     cmd_status  },
     { "led",     "led on|off|toggle|blink|fast", "Control user LED LD2",                   cmd_led     },
     { "button",  "button count",                 "User button B1 press/edge counters",     cmd_button  },
+    { "adc",     "adc read|selftest",            "Supply, temperature, A0 / ADC self-test", cmd_adc     },
     { "rxpause", "rxpause",                      "Test: stop reading UART RX for 5 s",     cmd_rxpause },
     { "reboot",  "reboot",                       "Software reset (NVIC_SystemReset)",      cmd_reboot  },
 };
@@ -168,6 +185,7 @@ static cli_result_t cmd_status(int argc, char *argv[])
     console_write_kv("button presses    : ", button_get_press_count());
     console_write_kv("button raw edges  : ", button_get_edge_count());
     console_write_kv("TIM6 interrupts   : ", timer_periodic_get_count());
+    console_write_kv("ADC timeouts      : ", adc_get_timeout_count());
     console_writeln("-- uart --");
     console_write_kv("overrun errors    : ", err.overrun);
     console_write_kv("framing errors    : ", err.framing);
@@ -200,6 +218,60 @@ static cli_result_t cmd_button(int argc, char *argv[])
     console_write_kv("presses   : ", button_get_press_count());
     console_write_kv("raw edges : ", button_get_edge_count());
     return CLI_OK;
+}
+
+static cli_result_t cmd_adc(int argc, char *argv[])
+{
+    if (argc != 2) { return CLI_ERR_USAGE; }
+
+    if (cli_streq_nocase(argv[1], "read"))
+    {
+        analog_readings_t r;
+        if (analog_measure(&r) != FW_OK)
+        {
+            console_writeln("ADC measurement failed (see 'status' for timeouts)");
+            return CLI_ERR_FAILED;
+        }
+        console_write("VREFINT  : raw ");
+        console_write_u32(r.vrefint_raw);
+        console_write("  (factory VREFINT_CAL ");
+        console_write_u32(r.vrefint_cal);
+        console_writeln(" @ 3.3 V)");
+        console_write("VDDA     : ");
+        console_write_u32(r.vdda_mv);
+        console_writeln(" mV  (measured via VREFINT)");
+        console_write("TEMP     : raw ");
+        console_write_u32(r.temp_raw);
+        console_write("  (factory TS_CAL1 ");
+        console_write_u32(r.ts_cal1);
+        console_writeln(" @ 30 C)");
+        console_write("die temp : ~");
+        print_centi(r.temp_centi_c);
+        console_writeln(" C  (approx.: 1-point cal + typical slope)");
+        console_write("A0 (PA0) : raw ");
+        console_write_u32(r.pa0_raw);
+        console_write(" = ");
+        console_write_u32(r.pa0_mv);
+        console_writeln(" mV  (floating if nothing connected)");
+        console_write_kv("ADC cal  : factor ", adc_get_calibration_factor());
+        return CLI_OK;
+    }
+
+    if (cli_streq_nocase(argv[1], "selftest"))
+    {
+        analog_selftest_t t;
+        if (analog_pa0_selftest(&t) != FW_OK)
+        {
+            console_writeln("ADC self-test could not run");
+            return CLI_ERR_FAILED;
+        }
+        console_write_kv("PA0 pull-down : raw ", t.pulldown_raw);
+        console_write_kv("PA0 pull-up   : raw ", t.pullup_raw);
+        console_writeln(t.passed ? "ADC self-test PASS (expects <=200 and >=3895)"
+                                 : "ADC self-test FAIL (expects <=200 and >=3895; is A0 connected?)");
+        return t.passed ? CLI_OK : CLI_ERR_FAILED;
+    }
+    return CLI_ERR_USAGE;
 }
 
 static cli_result_t cmd_rxpause(int argc, char *argv[])

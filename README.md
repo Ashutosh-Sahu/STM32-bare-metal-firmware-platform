@@ -24,8 +24,9 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | USART2 driver on ST-LINK VCP (115200 8N1) | ✅ | ✅ HW-13, HW-16 |
 | Reset-cause reporting, printf-free formatting | ✅ | ✅ HW-13 (pin reset) |
 | Interrupt-driven UART RX + lock-free ring buffer | ✅ | ✅ HW-19..22 |
-| UART command-line interface | ✅ | ⏳ pending |
-| Host unit tests | ✅ 55/55 pass | n/a |
+| UART command-line interface | ✅ | ✅ HW-23..29 |
+| ADC: VDDA (VREFINT), die temperature (approx.), A0 + self-test | ✅ | ⏳ pending |
+| Host unit tests | ✅ 64/64 pass | n/a |
 
 ## UART command reference (115200 8N1, ST-LINK virtual COM port)
 
@@ -37,10 +38,12 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | `status` | Reset cause, clocks, LED, button, TIM6 and UART/RX-buffer diagnostics |
 | `led on\|off\|toggle\|blink\|fast` | Control LD2 (blink = 1 Hz TIM6, fast = 4 Hz soft timer) |
 | `button count` | B1 debounced presses and raw EXTI edges |
+| `adc read` | VDDA (mV), approximate die temperature, A0 (PA0) raw and mV |
+| `adc selftest` | Wire-free ADC check on PA0 using internal pull-down/pull-up |
 | `rxpause` | Test hook: stop reading UART RX for 5 s |
 | `reboot` | Software reset |
 
-ADC, PWM, scheduler and sleep commands arrive in later milestones.
+PWM, scheduler and sleep commands arrive in later milestones.
 
 ## Build
 
