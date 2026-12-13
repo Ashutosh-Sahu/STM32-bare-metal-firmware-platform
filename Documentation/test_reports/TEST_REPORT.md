@@ -1,6 +1,6 @@
 # Test Report
 
-Firmware: STM32 Bare-Metal Firmware Platform **v0.12.0 to v0.13.0**
+Firmware: STM32 Bare-Metal Firmware Platform **v1.0.0** (development history v0.4.0 to v0.13.0)
 Target: NUCLEO-F030R8 (STM32F030R8, Cortex-M0, 48 MHz)
 Period: 2026-12-11 to 2026-12-14
 
@@ -20,6 +20,7 @@ counted as a hardware pass.
 | Hardware checklist | **55 PASS**, 1 partial, 1 observation, 1 N/A, 1 superseded, 1 not measured (60 items) |
 | Automated HIL test, with fault injection | **41 / 41** ([hil_20261214_021823.txt](hil_20261214_021823.txt)) |
 | Automated HIL re-test after the PWM fix | **37 / 37** ([hil_20261214_023218.txt](hil_20261214_023218.txt)) |
+| **Release validation, v1.0.0, with fault injection** | **41 / 41** ([hil_20261214_025135_v1.0.0.txt](hil_20261214_025135_v1.0.0.txt)) |
 
 ## 2. Host unit tests
 

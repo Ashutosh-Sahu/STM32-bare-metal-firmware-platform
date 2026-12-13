@@ -1,0 +1,402 @@
+HIL test report - 2026-12-14 02:51:35 - port COM7
+Result: 41/41 checks passed
+
+[PASS] version reported  (v1.0.0)
+[PASS] help lists all commands
+[PASS] led on
+[PASS] led off
+[PASS] led fast
+[PASS] led blink
+[PASS] input validation: 'led purple'
+[PASS] input validation: 'foo'
+[PASS] input validation: 'pwm set 101'
+[PASS] input validation: 'pwm set 50%'
+[PASS] input validation: 'pwm freq 0'
+[PASS] input validation: 'task period cli 10'
+[PASS] input validation: 'task disable cli'
+[PASS] input validation: 'task disable nosuch'
+[PASS] input validation: 'LED ON'
+[PASS] uptime
+[PASS] ADC: VDDA in 3000..3600 mV  (3304 mV)
+[PASS] ADC: die temperature plausible (0..80 C)  (32.19 C)
+[PASS] ADC: PA0 pull-up/down self-test
+[PASS] PWM: measured duty 25 % +/- 1.5  (24.9 %)
+[PASS] PWM: measured freq 1000 Hz +/- 1 % (at 25 %)  (1005.0 Hz)
+[PASS] PWM: measured duty 75 % +/- 1.5  (75.0 %)
+[PASS] PWM: measured freq 1000 Hz +/- 1 % (at 75 %)  (1000.0 Hz)
+[PASS] PWM: stopped output is 0 %  (0.0 %)
+[PASS] scheduler: 5 tasks listed  (cli, button, led, selftest, adcwatch)
+[PASS] adc watch prints periodically (5 Hz for 1.5 s)  (7 lines)
+[PASS] adc watch off stops it
+[PASS] over-long line rejected
+[PASS] full-speed 200-char paste handled
+[PASS] status: state RUNNING  (RUNNING)
+[PASS] status: no UART overrun/framing errors  (overrun 0, framing 0)
+[PASS] status: no RX bytes dropped  (0)
+[PASS] status: watchdog running
+[PASS] status: stack within limits  (432 of 7192 bytes)
+[PASS] sleep: wakes on UART RX
+[PASS] sleep: duration ~2 s  (2053 ms)
+[PASS] reboot: reset cause SOFTWARE
+[PASS] HardFault: banner reports it
+[PASS] HardFault: 'fault' shows PC
+[PASS] Watchdog: banner reports it
+[PASS] Watchdog: reset cause IWDG
+
+---- transcript ----
+
+>>> 
+
+> 
+>>> version
+version
+STM32 Bare-Metal Firmware Platform v1.0.0
+Built  : Dec 14 2026 02:46:07
+Target : NUCLEO-F030R8 (STM32F030R8, Cortex-M0)
+> 
+>>> help
+help
+Commands (case-insensitive):
+  help                             List commands
+  version                          Firmware version and build
+  uptime                           Time since reset
+  status                           System diagnostics
+  led on|off|toggle|blink|fast     Control user LED LD2
+  button count                     User button B1 press/edge counters
+  adc read|selftest|watch <ms>|watch off Supply, temp, A0; self-test; periodic print
+  pwm set <0-100>|freq <hz>|stop|status|led on|off PWM on PA6 (D12)
+  task list|reset|enable <name>|disable <name>|period <name> <ms> Scheduler tasks
+  sleep                            Sleep mode until B1 press or a key
+  idle on|off                      WFI in the main loop when idle
+  fault [clear|test hardfault|test hang] Last HardFault; fault-injection tests
+  rxpause                          Test: stop reading UART RX for 5 s
+  reboot                           Software reset (NVIC_SystemReset)
+> 
+>>> led on
+led on
+LED: on
+> 
+>>> led off
+led off
+LED: off
+> 
+>>> led fast
+led fast
+LED: blink 4 Hz (soft timer)
+> 
+>>> led blink
+led blink
+LED: blink 1 Hz (TIM6)
+> 
+>>> led purple
+led purple
+usage: led on|off|toggle|blink|fast
+> 
+>>> foo
+foo
+error: unknown command 'foo' - type 'help'
+> 
+>>> pwm set 101
+pwm set 101
+error: duty must be a whole number 0..100
+usage: pwm set <0-100>|freq <hz>|stop|status|led on|off
+> 
+>>> pwm set 50%
+pwm set 50%
+error: duty must be a whole number 0..100
+usage: pwm set <0-100>|freq <hz>|stop|status|led on|off
+> 
+>>> pwm freq 0
+pwm freq 0
+error: frequency must be 1..100000 Hz
+usage: pwm set <0-100>|freq <hz>|stop|status|led on|off
+> 
+>>> task period cli 10
+task period cli 10
+error: period must be 1..5 ms for 'cli' (UART RX buffer)
+usage: task list|reset|enable <name>|disable <name>|period <name> <ms>
+> 
+>>> task disable cli
+task disable cli
+error: refusing to disable 'cli' - it is the only way to re-enable it
+error: command failed
+> 
+>>> task disable nosuch
+task disable nosuch
+error: no task named 'nosuch' - see 'task list'
+error: command failed
+> 
+>>> LED ON
+LED ON
+LED: on
+> 
+>>> led blink
+led blink
+LED: blink 1 Hz (TIM6)
+> 
+>>> uptime
+uptime
+uptime: 40728 ms (0d 00:00:40.728)
+> 
+>>> adc read
+adc read
+VREFINT  : raw 1524  (factory VREFINT_CAL 1526 @ 3.3 V)
+VDDA     : 3304 mV  (measured via VREFINT)
+TEMP     : raw 1760  (factory TS_CAL1 1774 @ 30 C)
+die temp : ~32.19 C  (approx.: 1-point cal + typical slope)
+A0 (PA0) : raw 2066 = 1667 mV  (floating if nothing connected)
+ADC cal  : factor 67
+> 
+>>> adc selftest
+adc selftest
+PA0 pull-down : raw 2
+PA0 pull-up   : raw 4088
+ADC self-test PASS (expects <=200 and >=3895)
+> 
+>>> pwm freq 1000
+pwm freq 1000
+PWM      : stopped (PA6 low), duty 0 %, freq 1000.000 Hz
+TIM3     : PSC 0, ARR 47999, CCR1 0 (48000 duty steps)
+LD2      : not mirroring
+> 
+>>> pwm set 25
+pwm set 25
+PWM      : running, duty 25 %, freq 1000.000 Hz
+TIM3     : PSC 0, ARR 47999, CCR1 12000 (48000 duty steps)
+LD2      : not mirroring
+> 
+>>> pwm status
+pwm status
+PWM      : running, duty 25 %, freq 1000.000 Hz
+TIM3     : PSC 0, ARR 47999, CCR1 12000 (48000 duty steps)
+LD2      : not mirroring
+measured : duty 24.90 %, freq 1005.000 Hz  (PA6 sampled 208523 times in 200 ms)
+> 
+>>> pwm set 75
+pwm set 75
+PWM      : running, duty 75 %, freq 1000.000 Hz
+TIM3     : PSC 0, ARR 47999, CCR1 36000 (48000 duty steps)
+LD2      : not mirroring
+> 
+>>> pwm status
+pwm status
+PWM      : running, duty 75 %, freq 1000.000 Hz
+TIM3     : PSC 0, ARR 47999, CCR1 36000 (48000 duty steps)
+LD2      : not mirroring
+measured : duty 75.00 %, freq 1000.000 Hz  (PA6 sampled 208521 times in 200 ms)
+> 
+>>> pwm stop
+pwm stop
+PWM      : stopped (PA6 low), duty 75 %, freq 1000.000 Hz
+TIM3     : PSC 0, ARR 47999, CCR1 36000 (48000 duty steps)
+LD2      : not mirroring
+> 
+>>> pwm status
+pwm status
+PWM      : stopped (PA6 low), duty 75 %, freq 1000.000 Hz
+TIM3     : PSC 0, ARR 47999, CCR1 36000 (48000 duty steps)
+LD2      : not mirroring
+measured : duty 0.00 %, freq 0.000 Hz  (PA6 sampled 208523 times in 200 ms)
+> 
+>>> task list
+task list
+ID NAME      EN PERIOD     RUNS  LATE MAXLATE  LASTus   MAXus
+ 0 cli       y     2ms    20499    23   219ms       7  220700
+ 1 button    y     5ms     8207    17   219ms       4       5
+ 2 led       y     1ms    40972    26   220ms       3       6
+ 3 selftest  y 10000ms        4     0     0ms       6       6
+ 4 adcwatch  n  1000ms        0     0     0ms       0       0
+CPU load in tasks: 15.2 % (last 1 s), peak 15.2 %, scheduler passes 41291
+LATE = whole periods missed; MAXLATE = worst start delay.
+> 
+>>> adc watch 200 (collect 1.5 s)
+adc watch 200
+adc watch: every ms = 200
+> 
+[adc] t=42214 ms  VDDA 3304 mV  die ~32.38 C  A0 1718 mV
+> 
+[adc] t=42414 ms  VDDA 3304 mV  die ~32.57 C  A0 1690 mV
+> 
+[adc] t=42614 ms  VDDA 3304 mV  die ~32.38 C  A0 1690 mV
+> 
+[adc] t=42814 ms  VDDA 3302 mV  die ~32.59 C  A0 1688 mV
+> 
+[adc] t=43014 ms  VDDA 3302 mV  die ~32.59 C  A0 1687 mV
+> 
+[adc] t=43214 ms  VDDA 3304 mV  die ~32.38 C  A0 1687 mV
+> 
+[adc] t=43414 ms  VDDA 3304 mV  die ~32.38 C  A0 1692 mV
+> adc watch off
+adc watch: off
+> 
+>>> 
+
+> 
+>>> xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+error: line too long (max 63 characters) - ignored
+> 
+>>> 01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+012345678901234567890123456789012345678901234567890123456789012
+error: line too long (max 63 characters) - ignored
+> 
+>>> status
+status
+-- system --
+firmware          : v1.0.0
+state             : RUNNING
+uptime            : 44112 ms (0d 00:00:44.112)
+reset cause       : POWER-ON NRST-PIN (0x0C000000)
+clock             : OK (PLL 48 MHz)
+SYSCLK [Hz]       : 48000000
+PCLK   [Hz]       : 48000000
+selftest passes   : 4
+watchdog (IWDG)   : running, ~2 s timeout
+stack             : max 432 of 7192 bytes used
+last HardFault    : none
+-- cpu --
+tasks             : 4 of 5 enabled, 94 late starts total ('task list')
+load in tasks     : 3.8 % (last 1 s)
+idle sleep (WFI)  : 94.2 % of time asleep, 1009 wake-ups/s
+-- analog --
+VDDA / die temp   : 3304 mV / ~32.38 C
+-- io --
+LED               : dark, mode blink 1 Hz (TIM6)
+button presses    : 0
+button raw edges  : 0
+TIM6 interrupts   : 88
+ADC timeouts      : 0
+PWM (PA6)         : stopped, duty 75 %
+-- uart --
+overrun errors    : 0
+framing errors    : 0
+noise errors      : 0
+rx buffer size    : 128
+rx buffer peak    : 23
+rx buffer dropped : 0
+> 
+>>> sleep
+sleep
+Entering Sleep mode (core stopped, peripherals running).
+Press B1 or any key to wake up...
+Woke up by UART RX interrupt after 2053 ms; WFI returned 2058 times (mostly the 1 ms SysTick).
+> 
+>>> reboot
+reboot
+rebooting...
+
+==================================================
+STM32 Bare-Metal Firmware Platform v1.0.0
+NUCLEO-F030R8 (STM32F030R8, Cortex-M0)
+==================================================
+Reset flags (RCC_CSR): 0x14000000  - decoded by 'status'
+SYSCLK [Hz]: 48000000
+Type 'help' for commands.
+> 
+>>> status
+status
+-- system --
+firmware          : v1.0.0
+state             : RUNNING
+uptime            : 2136 ms (0d 00:00:02.136)
+reset cause       : NRST-PIN SOFTWARE (0x14000000)
+clock             : OK (PLL 48 MHz)
+SYSCLK [Hz]       : 48000000
+PCLK   [Hz]       : 48000000
+selftest passes   : 0
+watchdog (IWDG)   : running, ~2 s timeout
+stack             : max 416 of 7192 bytes used
+last HardFault    : none
+-- cpu --
+tasks             : 4 of 5 enabled, 0 late starts total ('task list')
+load in tasks     : 0.7 % (last 1 s)
+idle sleep (WFI)  : 97.3 % of time asleep, 1002 wake-ups/s
+-- analog --
+VDDA / die temp   : 3304 mV / ~32.38 C
+-- io --
+LED               : dark, mode blink 1 Hz (TIM6)
+button presses    : 0
+button raw edges  : 0
+TIM6 interrupts   : 4
+ADC timeouts      : 0
+PWM (PA6)         : stopped, duty 0 %
+-- uart --
+overrun errors    : 0
+framing errors    : 0
+noise errors      : 0
+rx buffer size    : 128
+rx buffer peak    : 7
+rx buffer dropped : 0
+> 
+>>> fault test hardfault
+fault test hardfault
+Triggering a HardFault (unaligned word read)... the board will reset.
+
+==================================================
+STM32 Bare-Metal Firmware Platform v1.0.0
+NUCLEO-F030R8 (STM32F030R8, Cortex-M0)
+==================================================
+Reset flags (RCC_CSR): 0x14000000  - decoded by 'status'
+SYSCLK [Hz]: 48000000
+[!] previous run ended in a HARDFAULT at PC=0x08000C2A LR=0x080020F1  - see 'fault'
+Type 'help' for commands.
+> 
+>>> fault
+fault
+Previous run ended in a HardFault (stacked exception frame):
+  PC   = 0x08000C2A  <- faulting instruction
+  LR   = 0x080020F1  <- caller
+  xPSR = 0x61000000
+  SP   = 0x20001F30
+  R0-R3, R12 = 0x00000000 0x006000D0 0x00000040 0x20000001 0x00000000
+  at uptime [ms] = 2262
+  Look up PC in build/firmware.map or: arm-none-eabi-addr2line -e build/firmware.elf <PC>
+> 
+>>> fault test hang
+fault test hang
+Hanging the main loop... the watchdog should reset the board in ~2 s.
+
+==================================================
+STM32 Bare-Metal Firmware Platform v1.0.0
+NUCLEO-F030R8 (STM32F030R8, Cortex-M0)
+==================================================
+Reset flags (RCC_CSR): 0x24000000  - decoded by 'status'
+SYSCLK [Hz]: 48000000
+[!] previous run was reset by the WATCHDOG (main loop stalled)
+Type 'help' for commands.
+> 
+>>> status
+status
+-- system --
+firmware          : v1.0.0
+state             : RUNNING
+uptime            : 2157 ms (0d 00:00:02.157)
+reset cause       : NRST-PIN IWDG (0x24000000)
+clock             : OK (PLL 48 MHz)
+SYSCLK [Hz]       : 48000000
+PCLK   [Hz]       : 48000000
+selftest passes   : 0
+watchdog (IWDG)   : running, ~2 s timeout
+stack             : max 416 of 7192 bytes used
+last HardFault    : none
+-- cpu --
+tasks             : 4 of 5 enabled, 1 late starts total ('task list')
+load in tasks     : 0.7 % (last 1 s)
+idle sleep (WFI)  : 97.3 % of time asleep, 1002 wake-ups/s
+-- analog --
+VDDA / die temp   : 3304 mV / ~32.57 C
+-- io --
+LED               : dark, mode blink 1 Hz (TIM6)
+button presses    : 0
+button raw edges  : 0
+TIM6 interrupts   : 4
+ADC timeouts      : 0
+PWM (PA6)         : stopped, duty 0 %
+-- uart --
+overrun errors    : 0
+framing errors    : 0
+noise errors      : 0
+rx buffer size    : 128
+rx buffer peak    : 3
+rx buffer dropped : 0
+> 

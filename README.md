@@ -13,7 +13,7 @@ the board and its USB cable.
 
 | | |
 |---|---|
-| **Hardware tests** | 55 of 60 checklist items passed on the board, plus an automated 41-check hardware-in-the-loop run ([report](Documentation/test_reports/hil_20261214_021823.txt)) |
+| **Hardware tests** | 55 of 60 checklist items passed on the board, plus the automated 41-check hardware-in-the-loop test: **41/41 on the v1.0.0 release** ([report](Documentation/test_reports/hil_20261214_025135_v1.0.0.txt)) |
 | **Host unit tests** | 79 tests in 10 suites, built with AddressSanitizer and UndefinedBehaviorSanitizer |
 | **Static analysis** | cppcheck 2.13 (warning, style, performance, portability): 0 findings |
 | **Build** | `-Wall -Wextra -Werror -Wshadow -Wstrict-prototypes -Wmissing-prototypes`: 0 warnings |

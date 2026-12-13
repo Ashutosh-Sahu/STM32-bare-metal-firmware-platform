@@ -204,3 +204,11 @@ HIL run `Documentation/test_reports/hil_20261214_023218.txt`: 37/37 checks
 independent of the duty cycle (was 238,522 / 247,766), confirming that the
 loop timing no longer depends on the pin level. The run started from a
 power-up: reset cause `POWER-ON NRST-PIN`.
+
+## Release validation - v1.0.0 (2026-12-14)
+
+HIL run `Documentation/test_reports/hil_20261214_025135_v1.0.0.txt`, started
+from a power-up (reset cause POWER-ON NRST-PIN): **41/41 checks**, including
+HardFault capture (PC 0x08000C2A) and watchdog recovery (NRST-PIN IWDG).
+Duty 24.90 % / 75.00 %, VDDA 3302-3304 mV, stack 432 of 7192 B, 0 UART
+errors, 0 RX bytes dropped, 94.2 % of time in WFI.
