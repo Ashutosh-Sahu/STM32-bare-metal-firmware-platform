@@ -60,11 +60,11 @@ Each item is marked **PASS** only after it has been observed on the real board.
 | HW-53 | Day 11 | `sleep`, wait ~10 s, press any key | "Woke up by UART RX interrupt"; the key is not executed as a command | **PASS** (2026-12-14, user: "done everything") |
 | HW-54 | Day 11 | `sleep` for ~30 s, wake, then wait 15 s | No `[SELFTEST FAIL]`: the TIM6 check uses the real elapsed time, so paused tasks are not a false alarm | **PASS** (2026-12-14, user: "done everything") |
 | HW-55 | Day 11 (optional) | Only with a multimeter: remove jumper JP6 (IDD) and measure MCU current in mA with `idle on` vs `idle off` | Lower current with `idle on`. Implemented but NOT hardware-verified without a meter | Not measured (no ammeter) - implemented, not hardware-verified |
-| HW-56 | Day 12 | Flash Day 12 `firmware.bin`, RESET, `status` | v0.12.0; `watchdog (IWDG) : running`; `stack : max N of 7192 bytes` with N well below half; `last HardFault : none` | Pending |
-| HW-57 | Day 12 | `fault test hardfault` | Board resets by itself; banner shows `[!] previous run ended in a HARDFAULT at PC=0x...`; `fault` prints the stacked registers | Pending |
-| HW-58 | Day 12 | `fault test hang` | Board resets after ~2 s (watchdog); banner shows `[!] ... reset by the WATCHDOG`; `status` reset cause includes IWDG | Pending |
-| HW-59 | Day 12 | `sleep` for 10 s, wake with a key | No watchdog reset during sleep (the sleep loop refreshes it) | Pending |
-| HW-60 | Day 12 | Automated HIL test: `pip install pyserial`, close PuTTY, then `python Tests\hardware_tests\hil_test.py COMx --fault-tests` | All checks PASS; report saved in `Documentation\test_reports\hil_<date>.txt` | Pending |
+| HW-56 | Day 12 | Flash Day 12 `firmware.bin`, RESET, `status` | v0.12.0; `watchdog (IWDG) : running`; `stack : max N of 7192 bytes` with N well below half; `last HardFault : none` | **PASS** (2026-12-14, HIL) v0.12.0, IWDG running, stack max 432 of 7192 B, no HardFault |
+| HW-57 | Day 12 | `fault test hardfault` | Board resets by itself; banner shows `[!] previous run ended in a HARDFAULT at PC=0x...`; `fault` prints the stacked registers | **PASS** (2026-12-14, HIL) reset by itself; banner PC=0x08000C2A (the LDR in fault_trigger_hardfault), R3=0x20000001 |
+| HW-58 | Day 12 | `fault test hang` | Board resets after ~2 s (watchdog); banner shows `[!] ... reset by the WATCHDOG`; `status` reset cause includes IWDG | **PASS** (2026-12-14, HIL) watchdog reset ~2 s; banner WATCHDOG; reset cause NRST-PIN IWDG |
+| HW-59 | Day 12 | `sleep` for 10 s, wake with a key | No watchdog reset during sleep (the sleep loop refreshes it) | **PASS** (2026-12-14, HIL) 2054 ms sleep, woken by UART, no watchdog reset |
+| HW-60 | Day 12 | Automated HIL test: `pip install pyserial`, close PuTTY, then `python Tests\hardware_tests\hil_test.py COMx --fault-tests` | All checks PASS; report saved in `Documentation\test_reports\hil_<date>.txt` | **PASS** (2026-12-14) 41/41 checks; report `Documentation/test_reports/hil_20261214_021823.txt` |
 
 ## How to flash (no extra tools needed)
 
@@ -190,3 +190,8 @@ paths are proven on real hardware, not only in theory.
 Without `--fault-tests` it never resets the board except via `reboot`.
 `python Tests/hardware_tests/hil_test.py --selftest` checks the script's
 parsers on captured board output without any hardware.
+
+Note on reset flags: on STM32F0 a software reset (`reboot`, HardFault
+recovery) and a watchdog reset are also driven out on the NRST pin, so
+PINRSTF is set together with SFTRSTF / IWDGRSTF ("NRST-PIN SOFTWARE",
+"NRST-PIN IWDG"). This is expected hardware behaviour.

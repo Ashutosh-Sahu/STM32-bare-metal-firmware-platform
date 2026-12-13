@@ -31,9 +31,9 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | Scheduler integration: task control, ADC watch task | ✅ | ✅ HW-46..49 |
 | System diagnostics (state, init health, CPU/idle stats) | ✅ | ✅ HW-50..51 |
 | Sleep mode: idle WFI + `sleep` with B1/UART wake-up | ✅ | ✅ HW-52..54 (current saving not measured: no ammeter) |
-| Error handling: HardFault capture, watchdog (IWDG), stack high-water mark | ✅ | ⏳ pending |
+| Error handling: HardFault capture, watchdog (IWDG), stack high-water mark | ✅ | ✅ HW-56..59 |
 | Static analysis (cppcheck 2.13: warning/style/performance/portability) | ✅ 0 findings | n/a |
-| Automated hardware-in-the-loop test script (`hil_test.py`) | ✅ parser self-test | ⏳ pending |
+| Automated hardware-in-the-loop test script (`hil_test.py`) | ✅ parser self-test | ✅ 41/41 on hardware ([report](Documentation/test_reports/hil_20261214_021823.txt)) |
 | Host unit tests | ✅ 78/78 pass | n/a |
 
 ## UART command reference (115200 8N1, ST-LINK virtual COM port)
