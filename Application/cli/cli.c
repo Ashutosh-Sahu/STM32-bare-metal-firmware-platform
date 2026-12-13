@@ -19,6 +19,8 @@
 #include "adc.h"
 #include "pwm.h"
 #include "pwm_control.h"
+#include "app_tasks.h"
+#include "scheduler.h"
 #include "cli_line.h"
 #include "cli_parse.h"
 #include "cli_dispatch.h"
@@ -110,6 +112,7 @@ static cli_result_t cmd_button(int argc, char *argv[]);
 static cli_result_t cmd_rxpause(int argc, char *argv[]);
 static cli_result_t cmd_adc(int argc, char *argv[]);
 static cli_result_t cmd_pwm(int argc, char *argv[]);
+static cli_result_t cmd_task(int argc, char *argv[]);
 static cli_result_t cmd_reboot(int argc, char *argv[]);
 
 static const cli_command_t s_commands[] = {
@@ -121,6 +124,7 @@ static const cli_command_t s_commands[] = {
     { "button",  "button count",                 "User button B1 press/edge counters",     cmd_button  },
     { "adc",     "adc read|selftest",            "Supply, temperature, A0 / ADC self-test", cmd_adc     },
     { "pwm",     "pwm set <0-100>|freq <hz>|stop|status|led on|off", "PWM on PA6 (D12)", cmd_pwm },
+    { "task",    "task list|reset",              "Scheduler tasks and statistics",         cmd_task    },
     { "rxpause", "rxpause",                      "Test: stop reading UART RX for 5 s",     cmd_rxpause },
     { "reboot",  "reboot",                       "Software reset (NVIC_SystemReset)",      cmd_reboot  },
 };
@@ -374,6 +378,66 @@ static cli_result_t cmd_pwm(int argc, char *argv[])
             led_control_set_mode(LED_MODE_OFF, s_now_ms);
         }
         print_pwm_config();
+        return CLI_OK;
+    }
+    return CLI_ERR_USAGE;
+}
+
+/* Right-aligned number in a column of @p width characters. */
+static void print_u32_right(uint32_t value, uint32_t width)
+{
+    char buf[FMT_U32_DEC_MAX_LEN + 1U];
+    const size_t n = fmt_u32_dec(buf, sizeof(buf), value);
+    for (uint32_t i = (uint32_t)n; i < width; i++) { console_put_char(' '); }
+    console_write(buf);
+}
+
+static void print_permille_pct(uint32_t permille)
+{
+    console_write_u32(permille / 10U);
+    console_put_char('.');
+    console_write_u32(permille % 10U);
+    console_write(" %");
+}
+
+static cli_result_t cmd_task(int argc, char *argv[])
+{
+    sched_t *s = app_tasks_scheduler();
+
+    if ((argc == 2) && cli_streq_nocase(argv[1], "list"))
+    {
+        console_writeln("ID NAME      EN PERIOD     RUNS  LATE MAXLATE  LASTus   MAXus");
+        for (uint32_t i = 0U; i < s->count; i++)
+        {
+            const sched_task_t *t = sched_get(s, i);
+            print_u32_right(i, 2U);
+            console_put_char(' ');
+            print_pad(t->name, 9U);
+            console_write(t->enabled ? " y " : " n ");
+            if (t->period_ms == 0U) { console_write("  every"); }
+            else                    { print_u32_right(t->period_ms, 5U); console_write("ms"); }
+            print_u32_right(t->run_count, 9U);
+            print_u32_right(t->late_count, 6U);
+            print_u32_right(t->max_lateness_ms, 6U);
+            console_write("ms");
+            print_u32_right(t->last_exec_us, 8U);
+            print_u32_right(t->max_exec_us, 8U);
+            console_writeln("");
+        }
+        console_write("CPU load in tasks: ");
+        print_permille_pct(sched_load_permille(s));
+        console_write(" (last 1 s), peak ");
+        print_permille_pct(sched_peak_load_permille(s));
+        console_write(", scheduler passes ");
+        console_write_u32(s->passes);
+        console_writeln("");
+        console_writeln("LATE = whole periods missed; MAXLATE = worst start delay.");
+        return CLI_OK;
+    }
+    if ((argc == 2) && cli_streq_nocase(argv[1], "reset"))
+    {
+        sched_reset_stats(s);
+        console_writeln("task statistics cleared");
         return CLI_OK;
     }
     return CLI_ERR_USAGE;

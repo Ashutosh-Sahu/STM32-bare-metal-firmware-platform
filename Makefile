@@ -37,6 +37,8 @@ C_SRCS := \
     Application/cli/cli.c \
     Application/analog/analog.c \
     Application/pwm_control/pwm_control.c \
+    Application/scheduler/scheduler.c \
+    Application/app_tasks/app_tasks.c \
     Utils/debounce/debounce.c \
     Utils/soft_timer/soft_timer.c \
     Utils/timer_calc/timer_calc.c \
@@ -66,6 +68,8 @@ INCLUDES := \
     -IApplication/cli \
     -IApplication/analog \
     -IApplication/pwm_control \
+    -IApplication/scheduler \
+    -IApplication/app_tasks \
     -IUtils/time_utils \
     -IUtils/debounce \
     -IUtils/soft_timer \

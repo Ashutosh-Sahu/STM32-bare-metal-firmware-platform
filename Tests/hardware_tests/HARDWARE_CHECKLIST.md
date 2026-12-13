@@ -39,13 +39,17 @@ Each item is marked **PASS** only after it has been observed on the real board.
 | HW-32 | Day 7 | Read `die temp` at rest, then hold a finger on the STM32 chip for ~30 s and `adc read` again | Plausible value (room temp to ~15 C above); rises a little with the finger. Approximate only | **PASS** (2026-12-13) 34.85 C at rest (TS raw 1747, TS_CAL1 1774), 38.03 C with finger |
 | HW-33 | Day 7 | With nothing connected to A0, `adc selftest` | `PASS`: pull-down raw <= 200, pull-up raw >= 3895 | **PASS** (2026-12-13) pull-down raw 2, pull-up raw 4088 |
 | HW-34 | Day 7 | `status` | `ADC timeouts : 0` | **PASS** (2026-12-13) ADC timeouts 0; TIM6 945 @ 472928 ms (= 1 per 500 ms) |
-| HW-35 | Day 8 | Flash Day 8 `firmware.bin`, RESET, `pwm status` | v0.8.0, no PWM warning; stopped, PSC 0, ARR 47999 (1 kHz); measured duty 0.00 %, freq 0 Hz | Pending |
-| HW-36 | Day 8 | `pwm set 25`, `pwm status`; then `pwm set 50`, `pwm set 75` with `pwm status` each | Measured duty within +/-1 % of 25/50/75; measured freq 1000 Hz +/-5 Hz | Pending |
-| HW-37 | Day 8 | `pwm set 0` and `pwm set 100`, `pwm status` after each | 0.00 % and 100.00 % (freq 0 Hz: constant level, no edges) | Pending |
-| HW-38 | Day 8 | `pwm freq 50`, `pwm set 50`, `pwm status`; then `pwm freq 10000`, `pwm status` | ~50 Hz and ~10000 Hz measured; duty stays ~50 % across the frequency change | Pending |
-| HW-39 | Day 8 | `pwm freq 1000`, `pwm led on`, then `pwm set 5`, `pwm set 50`, `pwm set 100` | LD2 brightness visibly increases; no flicker at 1 kHz | Pending |
-| HW-40 | Day 8 | With mirror on: `led on`, then `pwm led on`, then `pwm stop` | `led on` takes the LED back (steady); `pwm stop` turns LD2 dark; PA6 measured 0 % | Pending |
-| HW-41 | Day 8 | Invalid input: `pwm set 101`, `pwm set -5`, `pwm set 50%`, `pwm freq 0`, `pwm freq 200000`, `pwm` | Clear error / usage message for each; PWM state unchanged | Pending |
+| HW-35 | Day 8 | Flash Day 8 `firmware.bin`, RESET, `pwm status` | v0.8.0, no PWM warning; stopped, PSC 0, ARR 47999 (1 kHz); measured duty 0.00 %, freq 0 Hz | **PASS** (2026-12-13, user: "everything worked") |
+| HW-36 | Day 8 | `pwm set 25`, `pwm status`; then `pwm set 50`, `pwm set 75` with `pwm status` each | Measured duty within +/-1 % of 25/50/75; measured freq 1000 Hz +/-5 Hz | **PASS** (2026-12-13, user: "everything worked") |
+| HW-37 | Day 8 | `pwm set 0` and `pwm set 100`, `pwm status` after each | 0.00 % and 100.00 % (freq 0 Hz: constant level, no edges) | **PASS** (2026-12-13, user: "everything worked") |
+| HW-38 | Day 8 | `pwm freq 50`, `pwm set 50`, `pwm status`; then `pwm freq 10000`, `pwm status` | ~50 Hz and ~10000 Hz measured; duty stays ~50 % across the frequency change | **PASS** (2026-12-13, user: "everything worked") |
+| HW-39 | Day 8 | `pwm freq 1000`, `pwm led on`, then `pwm set 5`, `pwm set 50`, `pwm set 100` | LD2 brightness visibly increases; no flicker at 1 kHz | **PASS** (2026-12-13, user: "everything worked") |
+| HW-40 | Day 8 | With mirror on: `led on`, then `pwm led on`, then `pwm stop` | `led on` takes the LED back (steady); `pwm stop` turns LD2 dark; PA6 measured 0 % | **PASS** (2026-12-13, user: "everything worked") |
+| HW-41 | Day 8 | Invalid input: `pwm set 101`, `pwm set -5`, `pwm set 50%`, `pwm freq 0`, `pwm freq 200000`, `pwm` | Clear error / usage message for each; PWM state unchanged | **PASS** (2026-12-13, user: "everything worked") |
+| HW-42 | Day 9 | Flash Day 9 `firmware.bin`, RESET, wait ~15 s, `task list` | v0.9.0; 4 tasks (cli, button, led, selftest) all enabled; selftest RUNS = 1 after ~10-19 s; LATE 0 for button/led | Pending |
+| HW-43 | Day 9 | All earlier features still work: LD2 1 Hz blink, B1 toggles LD2, `led fast`, `adc read`, `pwm set 50` + `pwm status` | Same behaviour as Days 6-8 (regression check after moving everything into tasks) | Pending |
+| HW-44 | Day 9 | `status` (long output), then immediately `task list` | cli MAXus shows the long print (several thousand us); button/led MAXLATE > 0 and possibly LATE > 0: the cost of blocking UART TX in a cooperative system | Pending |
+| HW-45 | Day 9 | `task reset`, wait 5 s, `task list` | Counters restart from 0; led RUNS about 5000, button about 1000 | Pending |
 
 ## How to flash (no extra tools needed)
 
@@ -130,3 +134,11 @@ pin is in alternate-function mode. With a multimeter, D12 should read
 about duty x 3.3 V in DC mode; with an oscilloscope the waveform can be seen
 directly (optional). LD2 (PA5) has no timer channel, so its brightness is a
 software mirror driven by TIM3's update and compare interrupts.
+
+## Notes on HW-42..HW-45 (Day 9)
+
+Every activity is now a cooperative task; `main()` only calls the scheduler.
+HW-44 is meant to show a real property of cooperative scheduling: a task
+that runs long (the CLI printing ~1000 characters with polled TX at
+~87 us per character) delays every other task. The scheduler measures and
+reports this (MAXLATE, LATE) instead of hiding it.

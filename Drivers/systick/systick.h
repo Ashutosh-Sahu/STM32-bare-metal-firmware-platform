@@ -25,4 +25,13 @@ fw_status_t systick_init(uint32_t core_clock_hz, uint32_t tick_hz);
 /** @brief  Milliseconds since systick_init(). Wraps after ~49.7 days. */
 uint32_t systick_get_ms(void);
 
+/**
+ * @brief  Microseconds since systick_init() (ms counter + current-ms
+ *         progress read from SysTick->VAL). Wraps after ~71.6 minutes,
+ *         which is fine for measuring short durations by subtraction.
+ *         Thread mode only: inside an ISR that blocks SysTick the ms part
+ *         can lag by one tick.
+ */
+uint32_t systick_get_us(void);
+
 #endif /* SYSTICK_H */
