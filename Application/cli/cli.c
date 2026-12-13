@@ -170,7 +170,7 @@ static cli_result_t cmd_version(int argc, char *argv[])
     console_write(" v");
     console_writeln(FW_VERSION_STRING);
     console_write("Built  : ");
-    console_writeln(FW_BUILD_DATE);
+    console_writeln(fw_build_date);
     console_write("Target : ");
     console_writeln(FW_TARGET);
     return CLI_OK;

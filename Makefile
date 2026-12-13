@@ -22,6 +22,7 @@ LDSCRIPT := Core/linker/STM32F030R8_FLASH.ld
 # ---- Sources ---------------------------------------------------------------
 C_SRCS := \
     Core/main.c \
+    Core/version.c \
     Core/system_init.c \
     Core/fault.c \
     Drivers/rcc/rcc.c \
@@ -105,7 +106,7 @@ OBJS := $(addprefix $(BUILD)/,$(C_SRCS:.c=.o)) $(addprefix $(BUILD)/,$(ASM_SRCS:
 DEPS := $(OBJS:.o=.d)
 
 # ---- Targets ---------------------------------------------------------------
-.PHONY: all size clean test
+.PHONY: all size clean test FORCE
 
 all: $(BUILD)/$(TARGET).elf $(BUILD)/$(TARGET).bin $(BUILD)/$(TARGET).hex size
 
@@ -146,5 +147,9 @@ test:
 
 clean:
 	rm -rf $(BUILD)
+
+# Always recompile the build stamp so 'version' shows the real build time.
+$(BUILD)/Core/version.o: FORCE
+FORCE:
 
 -include $(DEPS)
