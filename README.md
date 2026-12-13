@@ -27,7 +27,8 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | UART command-line interface | ✅ | ✅ HW-23..29 |
 | ADC: VDDA (VREFINT), die temperature (approx.), A0 + self-test | ✅ | ✅ HW-30..34 |
 | TIM3 PWM on PA6 (D12), self-measurement, LD2 brightness mirror | ✅ | ✅ HW-35..41 |
-| Cooperative scheduler (task table, wrap-safe timing, statistics) | ✅ | ⏳ pending |
+| Cooperative scheduler (task table, wrap-safe timing, statistics) | ✅ | ✅ HW-43..45 |
+| Scheduler integration: task control, ADC watch task | ✅ | ⏳ pending |
 | Host unit tests | ✅ 78/78 pass | n/a |
 
 ## UART command reference (115200 8N1, ST-LINK virtual COM port)
@@ -49,10 +50,13 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | `pwm led on\|off` | Mirror the PWM on LD2 to show brightness |
 | `task list` | Scheduler tasks: period, runs, late starts, execution time, CPU load |
 | `task reset` | Clear task statistics |
+| `task enable\|disable <name>` | Switch a task on/off (`cli` cannot be disabled) |
+| `task period <name> <ms>` | Change a task period (`cli` limited to 1..5 ms) |
+| `adc watch <ms>` / `adc watch off` | Print VDDA, die temperature and A0 periodically |
 | `rxpause` | Test hook: stop reading UART RX for 5 s |
 | `reboot` | Software reset |
 
-Task enable/disable and sleep commands arrive in later milestones.
+The sleep command arrives in a later milestone.
 
 ## Build
 

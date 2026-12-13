@@ -28,8 +28,12 @@
 #include "fmt.h"
 
 #define CLI_PROMPT              "> "
-#define CLI_MAX_CHARS_PER_CALL  32U     /* bound the work done per main-loop pass */
+#define CLI_MAX_CHARS_PER_CALL  64U     /* > 23 chars that arrive per 2 ms at 115200 */
 #define CLI_RXPAUSE_MS          5000U
+#define TASK_MAX_PERIOD_MS      60000U
+/* 128-byte RX buffer fills in ~11 ms at 115200 baud: keep a safe margin. */
+#define CLI_MAX_PERIOD_MS       5U
+#define ADC_WATCH_MIN_MS        100U
 
 static cli_line_t   s_line;
 static soft_timer_t s_rxpause;          /* running = not reading RX (test hook) */
@@ -71,19 +75,6 @@ static void print_uptime(uint32_t ms)
     console_writeln(")");
 }
 
-/* Signed hundredths -> "-12.34" style. */
-static void print_centi(int32_t centi)
-{
-    uint32_t mag = (centi < 0) ? (uint32_t)(-(centi + 1)) + 1U : (uint32_t)centi;
-    if (centi < 0)
-    {
-        console_put_char('-');
-    }
-    console_write_u32(mag / 100U);
-    console_put_char('.');
-    print_u32_pad(mag % 100U, 2U);
-}
-
 static void print_reset_cause(uint32_t flags)
 {
     if (flags == 0U)                        { console_write(" none recorded"); }
@@ -122,9 +113,9 @@ static const cli_command_t s_commands[] = {
     { "status",  "status",                       "System diagnostics",                     cmd_status  },
     { "led",     "led on|off|toggle|blink|fast", "Control user LED LD2",                   cmd_led     },
     { "button",  "button count",                 "User button B1 press/edge counters",     cmd_button  },
-    { "adc",     "adc read|selftest",            "Supply, temperature, A0 / ADC self-test", cmd_adc     },
+    { "adc",     "adc read|selftest|watch <ms>|watch off", "Supply, temp, A0; self-test; periodic print", cmd_adc },
     { "pwm",     "pwm set <0-100>|freq <hz>|stop|status|led on|off", "PWM on PA6 (D12)", cmd_pwm },
-    { "task",    "task list|reset",              "Scheduler tasks and statistics",         cmd_task    },
+    { "task",    "task list|reset|enable <name>|disable <name>|period <name> <ms>", "Scheduler tasks", cmd_task },
     { "rxpause", "rxpause",                      "Test: stop reading UART RX for 5 s",     cmd_rxpause },
     { "reboot",  "reboot",                       "Software reset (NVIC_SystemReset)",      cmd_reboot  },
 };
@@ -235,6 +226,24 @@ static cli_result_t cmd_button(int argc, char *argv[])
 
 static cli_result_t cmd_adc(int argc, char *argv[])
 {
+    if ((argc == 3) && cli_streq_nocase(argv[1], "watch"))
+    {
+        uint32_t period;
+        if (cli_streq_nocase(argv[2], "off"))
+        {
+            (void)app_tasks_adc_watch(0U, s_now_ms);
+            console_writeln("adc watch: off");
+            return CLI_OK;
+        }
+        if (!cli_parse_u32(argv[2], ADC_WATCH_MIN_MS, TASK_MAX_PERIOD_MS, &period))
+        {
+            console_writeln("error: watch period must be 100..60000 ms, or 'off'");
+            return CLI_ERR_USAGE;
+        }
+        (void)app_tasks_adc_watch(period, s_now_ms);
+        console_write_kv("adc watch: every ms = ", period);
+        return CLI_OK;
+    }
     if (argc != 2) { return CLI_ERR_USAGE; }
 
     if (cli_streq_nocase(argv[1], "read"))
@@ -259,7 +268,7 @@ static cli_result_t cmd_adc(int argc, char *argv[])
         console_write_u32(r.ts_cal1);
         console_writeln(" @ 30 C)");
         console_write("die temp : ~");
-        print_centi(r.temp_centi_c);
+        console_write_centi(r.temp_centi_c);
         console_writeln(" C  (approx.: 1-point cal + typical slope)");
         console_write("A0 (PA0) : raw ");
         console_write_u32(r.pa0_raw);
@@ -356,7 +365,7 @@ static cli_result_t cmd_pwm(int argc, char *argv[])
         print_pwm_config();
         if (pwm_control_measure(&m) != FW_OK) { return CLI_ERR_FAILED; }
         console_write("measured : duty ");
-        print_centi((int32_t)(m.duty_permille * 10U));
+        console_write_centi((int32_t)(m.duty_permille * 10U));
         console_write(" %, freq ");
         print_mhz(m.freq_mhz);
         console_write("  (PA6 sampled ");
@@ -400,6 +409,20 @@ static void print_permille_pct(uint32_t permille)
     console_write(" %");
 }
 
+/* Case-insensitive task lookup (the scheduler compares exactly). */
+static bool find_task(const sched_t *s, const char *name, uint32_t *id)
+{
+    for (uint32_t i = 0U; i < s->count; i++)
+    {
+        if (cli_streq_nocase(sched_get(s, i)->name, name))
+        {
+            *id = i;
+            return true;
+        }
+    }
+    return false;
+}
+
 static cli_result_t cmd_task(int argc, char *argv[])
 {
     sched_t *s = app_tasks_scheduler();
@@ -438,6 +461,51 @@ static cli_result_t cmd_task(int argc, char *argv[])
     {
         sched_reset_stats(s);
         console_writeln("task statistics cleared");
+        return CLI_OK;
+    }
+
+    if ((argc < 3) || (argc > 4))
+    {
+        return CLI_ERR_USAGE;
+    }
+    uint32_t id;
+    if (!find_task(s, argv[2], &id))
+    {
+        console_write("error: no task named '");
+        console_write(argv[2]);
+        console_writeln("' - see 'task list'");
+        return CLI_ERR_FAILED;
+    }
+    const bool is_cli = (id == APP_TASK_CLI);
+
+    if ((argc == 3) && (cli_streq_nocase(argv[1], "enable") || cli_streq_nocase(argv[1], "disable")))
+    {
+        const bool enable = cli_streq_nocase(argv[1], "enable");
+        if (is_cli && !enable)
+        {
+            console_writeln("error: refusing to disable 'cli' - it is the only way to re-enable it");
+            return CLI_ERR_FAILED;
+        }
+        (void)sched_set_enabled(s, id, enable, s_now_ms);
+        console_write(sched_get(s, id)->name);
+        console_writeln(enable ? ": enabled" : ": disabled");
+        return CLI_OK;
+    }
+
+    if ((argc == 4) && cli_streq_nocase(argv[1], "period"))
+    {
+        uint32_t period;
+        const uint32_t max = is_cli ? CLI_MAX_PERIOD_MS : TASK_MAX_PERIOD_MS;
+        if (!cli_parse_u32(argv[3], 1U, max, &period))
+        {
+            console_write("error: period must be 1..");
+            console_write_u32(max);
+            console_writeln(is_cli ? " ms for 'cli' (UART RX buffer)" : " ms");
+            return CLI_ERR_USAGE;
+        }
+        (void)sched_set_period(s, id, period, s_now_ms);
+        console_write(sched_get(s, id)->name);
+        console_write_kv(": period ms = ", period);
         return CLI_OK;
     }
     return CLI_ERR_USAGE;
@@ -515,22 +583,31 @@ void cli_init(void)
     cli_prompt();
 }
 
-void cli_print_async(const char *msg)
+void cli_async_begin(void)
 {
     console_write("\r\n");
-    console_writeln(msg);
+}
+
+void cli_async_end(void)
+{
+    console_write("\r\n");
     cli_prompt();
     console_write(cli_line_get(&s_line));   /* restore what was being typed */
 }
 
+void cli_print_async(const char *msg)
+{
+    cli_async_begin();
+    console_write(msg);
+    cli_async_end();
+}
+
 void cli_print_async_u32(const char *msg, uint32_t value)
 {
-    console_write("\r\n");
+    cli_async_begin();
     console_write(msg);
     console_write_u32(value);
-    console_write("\r\n");
-    cli_prompt();
-    console_write(cli_line_get(&s_line));
+    cli_async_end();
 }
 
 void cli_service(uint32_t now_ms)

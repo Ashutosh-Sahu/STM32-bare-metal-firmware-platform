@@ -24,6 +24,11 @@ void cli_service(uint32_t now_ms);
  */
 void cli_print_async(const char *msg);
 
+/** @brief  Multi-part asynchronous output: begin, print with console_*,
+ *          end (re-displays the prompt and the partial input line). */
+void cli_async_begin(void);
+void cli_async_end(void);
+
 /** @brief  Same as cli_print_async() with a number appended. */
 void cli_print_async_u32(const char *msg, uint32_t value);
 

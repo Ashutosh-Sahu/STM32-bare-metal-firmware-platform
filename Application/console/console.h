@@ -37,6 +37,9 @@ void console_writeln(const char *str);
 /** @brief  Print an unsigned decimal number. */
 void console_write_u32(uint32_t value);
 
+/** @brief  Print signed hundredths as a decimal, e.g. -1234 -> "-12.34". */
+void console_write_centi(int32_t centi);
+
 /** @brief  Print a number as 0xXXXXXXXX. */
 void console_write_hex(uint32_t value);
 

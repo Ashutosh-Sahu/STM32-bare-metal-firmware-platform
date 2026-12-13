@@ -74,6 +74,21 @@ void console_write_u32(uint32_t value)
     console_write(buf);
 }
 
+void console_write_centi(int32_t centi)
+{
+    char frac[3];
+    /* Magnitude without overflow for INT32_MIN. */
+    const uint32_t mag = (centi < 0) ? ((uint32_t)(-(centi + 1)) + 1U) : (uint32_t)centi;
+    if (centi < 0)
+    {
+        console_put_char('-');
+    }
+    console_write_u32(mag / 100U);
+    console_put_char('.');
+    (void)fmt_u32_dec_pad(frac, sizeof(frac), mag % 100U, 2U);
+    console_write(frac);
+}
+
 void console_write_hex(uint32_t value)
 {
     char buf[FMT_U32_HEX_LEN + 1U];

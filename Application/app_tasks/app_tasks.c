@@ -12,12 +12,15 @@
 #include "console.h"
 #include "led_control.h"
 #include "cli.h"
+#include "analog.h"
 
 #define TIM6_PERIOD_US              500000U
 #define TIM6_NVIC_PRIORITY          1U
 #define CROSSCHECK_WINDOW_MS        10000U
 #define CROSSCHECK_EXPECTED         (CROSSCHECK_WINDOW_MS / (TIM6_PERIOD_US / 1000U))
 #define CROSSCHECK_TOLERANCE        1U
+#define CLI_PERIOD_MS               2U
+#define ADCWATCH_DEFAULT_MS         1000U
 
 static sched_t       s_sched;
 static volatile bool s_tim6_event = false;      /* TIM6 ISR sets, led task clears */
@@ -80,6 +83,29 @@ static void task_selftest(uint32_t now_ms)
     }
 }
 
+static void task_adcwatch(uint32_t now_ms)
+{
+    analog_readings_t r;
+    cli_async_begin();
+    console_write("[adc] t=");
+    console_write_u32(now_ms);
+    if (analog_measure(&r) == FW_OK)
+    {
+        console_write(" ms  VDDA ");
+        console_write_u32(r.vdda_mv);
+        console_write(" mV  die ~");
+        console_write_centi(r.temp_centi_c);
+        console_write(" C  A0 ");
+        console_write_u32(r.pa0_mv);
+        console_write(" mV");
+    }
+    else
+    {
+        console_write(" ms  measurement failed");
+    }
+    cli_async_end();
+}
+
 /* ---- setup ----------------------------------------------------------- */
 
 fw_status_t app_tasks_init(uint32_t now_ms)
@@ -95,11 +121,30 @@ fw_status_t app_tasks_init(uint32_t now_ms)
     st = sched_init(&s_sched, systick_get_us);
 
     /* Table order = priority within one pass. */
-    if (st == FW_OK) { st = sched_add(&s_sched, "cli",      task_cli,      0U,                   0U, true, now_ms, 0); }
+    if (st == FW_OK) { st = sched_add(&s_sched, "cli",      task_cli,      CLI_PERIOD_MS,        0U, true, now_ms, 0); }
     if (st == FW_OK) { st = sched_add(&s_sched, "button",   task_button,   5U,                   0U, true, now_ms, 0); }
     if (st == FW_OK) { st = sched_add(&s_sched, "led",      task_led,      1U,                   0U, true, now_ms, 0); }
     if (st == FW_OK) { st = sched_add(&s_sched, "selftest", task_selftest, CROSSCHECK_WINDOW_MS, CROSSCHECK_WINDOW_MS,
                                       true, now_ms, 0); }
+    if (st == FW_OK) { st = sched_add(&s_sched, "adcwatch", task_adcwatch, ADCWATCH_DEFAULT_MS,  0U, false, now_ms, 0); }
+    if ((st == FW_OK) && (s_sched.count != (uint32_t)APP_TASK_COUNT))
+    {
+        st = FW_ERR_STATE;                  /* IDs in app_tasks.h out of sync */
+    }
+    return st;
+}
+
+fw_status_t app_tasks_adc_watch(uint32_t period_ms, uint32_t now_ms)
+{
+    if (period_ms == 0U)
+    {
+        return sched_set_enabled(&s_sched, APP_TASK_ADCWATCH, false, now_ms);
+    }
+    fw_status_t st = sched_set_period(&s_sched, APP_TASK_ADCWATCH, period_ms, now_ms);
+    if (st == FW_OK)
+    {
+        st = sched_set_enabled(&s_sched, APP_TASK_ADCWATCH, true, now_ms);
+    }
     return st;
 }
 
