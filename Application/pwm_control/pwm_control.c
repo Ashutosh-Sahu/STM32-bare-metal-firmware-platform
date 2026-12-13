@@ -133,16 +133,19 @@ fw_status_t pwm_control_measure(pwm_measurement_t *out)
     uint32_t start;
     do { start = systick_get_ms(); } while (start == t0);
 
+    /* Branch-free body: every iteration takes the same number of cycles
+     * whatever the pin level. (An if/else version took a different path
+     * for HIGH and LOW samples; with the Flash wait state the LOW path was
+     * ~3 cycles longer, so LOW was under-sampled and the measured duty
+     * read about +1.4 % high on hardware.) */
+    uint32_t prev_bit = prev ? 1U : 0U;
     while (!time_has_elapsed(systick_get_ms(), start, PWM_CONTROL_MEASURE_MS))
     {
-        const bool level = (PWM_PIN_PORT->IDR & (1UL << PWM_PIN)) != 0U;
+        const uint32_t bit = (PWM_PIN_PORT->IDR >> PWM_PIN) & 1U;
         samples++;
-        if (level)
-        {
-            high++;
-            if (!prev) { rising++; }
-        }
-        prev = level;
+        high   += bit;
+        rising += bit & (prev_bit ^ 1U);    /* 1 only on a LOW -> HIGH step */
+        prev_bit = bit;
     }
 
     if (mirror)
