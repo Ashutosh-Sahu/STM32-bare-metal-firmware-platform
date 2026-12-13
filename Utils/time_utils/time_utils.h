@@ -26,4 +26,27 @@ static inline bool time_has_elapsed(uint32_t now_ms, uint32_t start_ms, uint32_t
     return time_elapsed_ms(now_ms, start_ms) >= interval_ms;
 }
 
+/**
+ * @brief  Check that a periodic event source fired the right number of
+ *         times in a measured interval.
+ *
+ * In @p elapsed_ms a source with period @p period_ms fires either
+ * floor(elapsed/period) or ceil(elapsed/period) times, depending on phase.
+ * The count is accepted within that range widened by @p tolerance.
+ * Works for any elapsed time, so a late or delayed check is not a false
+ * failure.
+ */
+static inline bool time_rate_ok(uint32_t events, uint32_t elapsed_ms, uint32_t period_ms,
+                                uint32_t tolerance)
+{
+    if (period_ms == 0U)
+    {
+        return false;
+    }
+    const uint32_t lo = elapsed_ms / period_ms;
+    const uint32_t hi = lo + (((elapsed_ms % period_ms) != 0U) ? 1U : 0U);
+    const uint32_t min = (lo > tolerance) ? (lo - tolerance) : 0U;
+    return (events >= min) && (events <= (hi + tolerance));
+}
+
 #endif /* TIME_UTILS_H */

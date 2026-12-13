@@ -47,6 +47,25 @@ static void test_naive_compare_would_fail(void)
     TEST_ASSERT(!time_has_elapsed(now, start, 30U));  /* helper: correct */
 }
 
+static void test_rate_ok(void)
+{
+    /* 500 ms source over a normal 10 s window: 20 expected. */
+    TEST_ASSERT(time_rate_ok(20U, 10000U, 500U, 1U));
+    TEST_ASSERT(time_rate_ok(19U, 10000U, 500U, 1U));
+    TEST_ASSERT(time_rate_ok(21U, 10000U, 500U, 1U));
+    TEST_ASSERT(!time_rate_ok(18U, 10000U, 500U, 1U));
+    TEST_ASSERT(!time_rate_ok(22U, 10000U, 500U, 1U));
+    /* Check delayed to 40.25 s (tasks paused by 'sleep'): 80 or 81 OK. */
+    TEST_ASSERT(time_rate_ok(80U, 40250U, 500U, 1U));
+    TEST_ASSERT(time_rate_ok(81U, 40250U, 500U, 1U));
+    TEST_ASSERT(!time_rate_ok(20U, 40250U, 500U, 1U));         /* old fixed check would pass this */
+    /* Dead source and zero period. */
+    TEST_ASSERT(!time_rate_ok(0U, 10000U, 500U, 1U));
+    TEST_ASSERT(!time_rate_ok(5U, 10000U, 0U, 1U));
+    /* Very short window: 0 events is fine. */
+    TEST_ASSERT(time_rate_ok(0U, 100U, 500U, 0U));
+}
+
 void run_time_utils_tests(void)
 {
     printf("time_utils\n");
@@ -55,4 +74,5 @@ void run_time_utils_tests(void)
     RUN_TEST(test_has_elapsed_boundary);
     RUN_TEST(test_has_elapsed_across_wrap);
     RUN_TEST(test_naive_compare_would_fail);
+    RUN_TEST(test_rate_ok);
 }

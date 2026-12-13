@@ -2,9 +2,11 @@
  * @file    main.c
  * @brief   Application entry point.
  *
- * Milestone 9 (Day 9): cooperative scheduler. After initialisation the
- * main loop only calls the scheduler; all work happens in tasks (see
- * app_tasks.c), and interrupts only set flags, count, or buffer UART data.
+ * Milestone 11 (Day 11): system diagnostics and Sleep mode. After
+ * initialisation the main loop runs one scheduler pass and then sleeps
+ * (WFI) until the next interrupt - at the latest the 1 ms SysTick. All
+ * work happens in tasks (app_tasks.c); interrupts only set flags, count,
+ * or buffer UART data.
  *
  *   Boot sequence:
  *     1. system_init   clocks (48 MHz), LED pin, reset-cause capture
@@ -32,6 +34,7 @@
 #include "analog.h"
 #include "pwm_control.h"
 #include "app_tasks.h"
+#include "system_monitor.h"
 #include "cli.h"
 #include "soft_timer.h"
 
@@ -68,6 +71,7 @@ static void print_banner(void)
 
 static void warn_if_failed(fw_status_t st, const char *what)
 {
+    system_monitor_report_init(what, st);
     if (st != FW_OK)
     {
         console_write("[WARN] ");
@@ -90,6 +94,7 @@ int main(void)
         fault_blink_forever();
     }
 
+    system_monitor_init();
     const fw_status_t btn_st = button_init(systick_get_ms());
     led_control_init();
     const fw_status_t adc_st = analog_init();
@@ -110,9 +115,11 @@ int main(void)
         fault_blink_forever();
     }
     led_control_set_mode(LED_MODE_BLINK, systick_get_ms());
+    system_monitor_set_running();
 
     for (;;)
     {
         app_tasks_run(systick_get_ms());
+        system_monitor_idle();              /* WFI until the next interrupt */
     }
 }

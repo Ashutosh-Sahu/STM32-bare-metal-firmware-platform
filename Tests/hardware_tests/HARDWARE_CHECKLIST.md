@@ -46,14 +46,20 @@ Each item is marked **PASS** only after it has been observed on the real board.
 | HW-39 | Day 8 | `pwm freq 1000`, `pwm led on`, then `pwm set 5`, `pwm set 50`, `pwm set 100` | LD2 brightness visibly increases; no flicker at 1 kHz | **PASS** (2026-12-13, user: "everything worked") |
 | HW-40 | Day 8 | With mirror on: `led on`, then `pwm led on`, then `pwm stop` | `led on` takes the LED back (steady); `pwm stop` turns LD2 dark; PA6 measured 0 % | **PASS** (2026-12-13, user: "everything worked") |
 | HW-41 | Day 8 | Invalid input: `pwm set 101`, `pwm set -5`, `pwm set 50%`, `pwm freq 0`, `pwm freq 200000`, `pwm` | Clear error / usage message for each; PWM state unchanged | **PASS** (2026-12-13, user: "everything worked") |
-| HW-42 | Day 9 | Flash Day 9 `firmware.bin`, RESET, wait ~15 s, `task list` | v0.9.0; 4 tasks (cli, button, led, selftest) all enabled; selftest RUNS = 1 after ~10-19 s; LATE 0 for button/led | **PARTIAL** (2026-12-13) 4 tasks running; selftest 34 runs @ 339 s. Boot-time LATE 0 (after the fix) not yet captured; recheck on Day 12 |
+| HW-42 | Day 9 | Flash Day 9 `firmware.bin`, RESET, wait ~15 s, `task list` | v0.9.0; 4 tasks (cli, button, led, selftest) all enabled; selftest RUNS = 1 after ~10-19 s; LATE 0 for button/led | **PASS** (2026-12-14) boot-time LATE 0 confirmed with the Day 10 build (HW-46) |
 | HW-43 | Day 9 | All earlier features still work: LD2 1 Hz blink, B1 toggles LD2, `led fast`, `adc read`, `pwm set 50` + `pwm status` | Same behaviour as Days 6-8 (regression check after moving everything into tasks) | **PASS** (2026-12-13) LED, PWM (100 Hz: PSC 7, ARR 59999), mirror hand-over all OK |
 | HW-44 | Day 9 | `status` (long output), then immediately `task list` | cli MAXus shows the long print (several thousand us); button/led MAXLATE > 0 and possibly LATE > 0: the cost of blocking UART TX in a cooperative system | **PASS** (2026-12-13) cli MAXus 51708 (status print) -> button MAXLATE 50 ms / LATE 11, led 51 ms / LATE 14 |
 | HW-45 | Day 9 | `task reset`, wait 5 s, `task list` | Counters restart from 0; led RUNS about 5000, button about 1000 | **PASS** (2026-12-13) counters restarted; led LATE 1 / 1 ms caused by the 2.4 ms 'task reset' print |
-| HW-46 | Day 10 | Flash Day 10 `firmware.bin`, RESET, wait ~15 s, `task list` | v0.10.0; 5 tasks; cli period 2 ms; adcwatch disabled; CPU load now a few % (was ~40 % from empty polling); button/led LATE 0 right after boot | Pending |
-| HW-47 | Day 10 | `task disable led`, `task enable led`, `task disable cli`, `task period selftest 5000`, `task period cli 10`, `task disable foo` | LED freezes then resumes; cli disable refused; selftest RUNS grow every 5 s; cli period 10 rejected (max 5); unknown task error | Pending |
-| HW-48 | Day 10 | `adc watch 1000`; while lines print, type `upt` slowly and then `ime` + Enter; then `adc watch off` | One `[adc]` line per second; your partial input is re-shown after each line; `uptime` runs; output stops after `watch off` | Pending |
-| HW-49 | Day 10 | `rxpause` is NOT used: just paste the 200-digit line and press Enter, then `status` | `line too long` error; `rx buffer dropped` unchanged, overrun 0: the 2 ms CLI task keeps up with a full-speed paste | Pending |
+| HW-46 | Day 10 | Flash Day 10 `firmware.bin`, RESET, wait ~15 s, `task list` | v0.10.0; 5 tasks; cli period 2 ms; adcwatch disabled; CPU load now a few % (was ~40 % from empty polling); button/led LATE 0 right after boot | **PASS** (2026-12-14, user: "everything worked") |
+| HW-47 | Day 10 | `task disable led`, `task enable led`, `task disable cli`, `task period selftest 5000`, `task period cli 10`, `task disable foo` | LED freezes then resumes; cli disable refused; selftest RUNS grow every 5 s; cli period 10 rejected (max 5); unknown task error | **PASS** (2026-12-14, user: "everything worked") |
+| HW-48 | Day 10 | `adc watch 1000`; while lines print, type `upt` slowly and then `ime` + Enter; then `adc watch off` | One `[adc]` line per second; your partial input is re-shown after each line; `uptime` runs; output stops after `watch off` | **PASS** (2026-12-14, user: "everything worked") |
+| HW-49 | Day 10 | `rxpause` is NOT used: just paste the 200-digit line and press Enter, then `status` | `line too long` error; `rx buffer dropped` unchanged, overrun 0: the 2 ms CLI task keeps up with a full-speed paste | **PASS** (2026-12-14, user: "everything worked") |
+| HW-50 | Day 11 | Flash Day 11 `firmware.bin`, RESET, wait ~5 s, `status` | v0.11.0; `state : RUNNING`; idle sleep shows a high % asleep (most of the time) and ~1000-2000 wake-ups/s; selftest passes counting | Pending |
+| HW-51 | Day 11 | `idle off`, wait 2 s, `status`; then `idle on` | With idle off the sleep line says `off`; everything still works; `idle on` restores WFI | Pending |
+| HW-52 | Day 11 | `sleep`, wait ~10 s, press B1 | LD2 dark while asleep; wakes on B1 with "Woke up by B1"; duration ~10000 ms; LD2 mode restored; `[B1] press` notice appears | Pending |
+| HW-53 | Day 11 | `sleep`, wait ~10 s, press any key | "Woke up by UART RX interrupt"; the key is not executed as a command | Pending |
+| HW-54 | Day 11 | `sleep` for ~30 s, wake, then wait 15 s | No `[SELFTEST FAIL]`: the TIM6 check uses the real elapsed time, so paused tasks are not a false alarm | Pending |
+| HW-55 | Day 11 (optional) | Only with a multimeter: remove jumper JP6 (IDD) and measure MCU current in mA with `idle on` vs `idle off` | Lower current with `idle on`. Implemented but NOT hardware-verified without a meter | Optional |
 
 ## How to flash (no extra tools needed)
 
@@ -154,3 +160,13 @@ baud about 23 characters arrive per 2 ms, so HW-49 should never drop data.
 While `adc watch` prints, the 1 ms `led` task records a late start about
 once per line (a ~6 ms blocking print). That is expected for cooperative
 scheduling with polled TX and is reported, not hidden.
+
+## Notes on HW-50..HW-55 (Day 11)
+
+Only Cortex-M0 Sleep mode (WFI, SLEEPDEEP = 0) is used: clocks, PLL and
+peripherals keep running, so no clock restoration is needed and every
+interrupt wakes the core. STOP/STANDBY are intentionally not implemented
+(their wake-up clock restoration cannot be verified here). The firmware
+measures the time spent in WFI, which is the real idle share of the CPU.
+The current saving itself can only be confirmed with an ammeter on JP6;
+without one it is reported as implemented but not hardware-verified.

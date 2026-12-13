@@ -43,6 +43,9 @@ void app_tasks_run(uint32_t now_ms);
  */
 fw_status_t app_tasks_adc_watch(uint32_t period_ms, uint32_t now_ms);
 
+/** @brief  Number of successful TIM6-vs-SysTick self-test checks. */
+uint32_t app_tasks_selftest_passes(void);
+
 /** @brief  Scheduler instance (for 'task' CLI commands and diagnostics). */
 sched_t *app_tasks_scheduler(void);
 

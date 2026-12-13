@@ -28,7 +28,9 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | ADC: VDDA (VREFINT), die temperature (approx.), A0 + self-test | ✅ | ✅ HW-30..34 |
 | TIM3 PWM on PA6 (D12), self-measurement, LD2 brightness mirror | ✅ | ✅ HW-35..41 |
 | Cooperative scheduler (task table, wrap-safe timing, statistics) | ✅ | ✅ HW-43..45 |
-| Scheduler integration: task control, ADC watch task | ✅ | ⏳ pending |
+| Scheduler integration: task control, ADC watch task | ✅ | ✅ HW-46..49 |
+| System diagnostics (state, init health, CPU/idle stats) | ✅ | ⏳ pending |
+| Sleep mode: idle WFI + `sleep` with B1/UART wake-up | ✅ | ⏳ pending (current saving needs an ammeter) |
 | Host unit tests | ✅ 78/78 pass | n/a |
 
 ## UART command reference (115200 8N1, ST-LINK virtual COM port)
@@ -38,7 +40,7 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | `help` | List commands |
 | `version` | Firmware version and build date |
 | `uptime` | Time since reset (ms and d hh:mm:ss.mmm) |
-| `status` | Reset cause, clocks, LED, button, TIM6 and UART/RX-buffer diagnostics |
+| `status` | System state, reset cause, clocks, self-test, CPU load and idle sleep, VDDA/temperature, I/O and UART diagnostics |
 | `led on\|off\|toggle\|blink\|fast` | Control LD2 (blink = 1 Hz TIM6, fast = 4 Hz soft timer) |
 | `button count` | B1 debounced presses and raw EXTI edges |
 | `adc read` | VDDA (mV), approximate die temperature, A0 (PA0) raw and mV |
@@ -53,10 +55,12 @@ real-time task management on the NUCLEO-F030R8 (STM32F030R8, Arm Cortex-M0).**
 | `task enable\|disable <name>` | Switch a task on/off (`cli` cannot be disabled) |
 | `task period <name> <ms>` | Change a task period (`cli` limited to 1..5 ms) |
 | `adc watch <ms>` / `adc watch off` | Print VDDA, die temperature and A0 periodically |
+| `sleep` | Sleep mode until B1 press or any key (tasks paused) |
+| `idle on\|off` | WFI in the main loop between scheduler passes |
 | `rxpause` | Test hook: stop reading UART RX for 5 s |
 | `reboot` | Software reset |
 
-The sleep command arrives in a later milestone.
+
 
 ## Build
 

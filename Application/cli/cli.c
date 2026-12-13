@@ -21,6 +21,7 @@
 #include "pwm_control.h"
 #include "app_tasks.h"
 #include "scheduler.h"
+#include "system_monitor.h"
 #include "cli_line.h"
 #include "cli_parse.h"
 #include "cli_dispatch.h"
@@ -90,6 +91,23 @@ static void print_reset_cause(uint32_t flags)
     console_writeln(")");
 }
 
+/* Right-aligned number in a column of @p width characters. */
+static void print_u32_right(uint32_t value, uint32_t width)
+{
+    char buf[FMT_U32_DEC_MAX_LEN + 1U];
+    const size_t n = fmt_u32_dec(buf, sizeof(buf), value);
+    for (uint32_t i = (uint32_t)n; i < width; i++) { console_put_char(' '); }
+    console_write(buf);
+}
+
+static void print_permille_pct(uint32_t permille)
+{
+    console_write_u32(permille / 10U);
+    console_put_char('.');
+    console_write_u32(permille % 10U);
+    console_write(" %");
+}
+
 /* ------------------------------------------------------------------------
  *  Command handlers
  * ---------------------------------------------------------------------- */
@@ -104,6 +122,8 @@ static cli_result_t cmd_rxpause(int argc, char *argv[]);
 static cli_result_t cmd_adc(int argc, char *argv[]);
 static cli_result_t cmd_pwm(int argc, char *argv[]);
 static cli_result_t cmd_task(int argc, char *argv[]);
+static cli_result_t cmd_sleep(int argc, char *argv[]);
+static cli_result_t cmd_idle(int argc, char *argv[]);
 static cli_result_t cmd_reboot(int argc, char *argv[]);
 
 static const cli_command_t s_commands[] = {
@@ -116,6 +136,8 @@ static const cli_command_t s_commands[] = {
     { "adc",     "adc read|selftest|watch <ms>|watch off", "Supply, temp, A0; self-test; periodic print", cmd_adc },
     { "pwm",     "pwm set <0-100>|freq <hz>|stop|status|led on|off", "PWM on PA6 (D12)", cmd_pwm },
     { "task",    "task list|reset|enable <name>|disable <name>|period <name> <ms>", "Scheduler tasks", cmd_task },
+    { "sleep",   "sleep",                        "Sleep mode until B1 press or a key",     cmd_sleep   },
+    { "idle",    "idle on|off",                  "WFI in the main loop when idle",         cmd_idle    },
     { "rxpause", "rxpause",                      "Test: stop reading UART RX for 5 s",     cmd_rxpause },
     { "reboot",  "reboot",                       "Software reset (NVIC_SystemReset)",      cmd_reboot  },
 };
@@ -170,6 +192,15 @@ static cli_result_t cmd_status(int argc, char *argv[])
     console_writeln("-- system --");
     console_write("firmware          : v");
     console_writeln(FW_VERSION_STRING);
+    console_write("state             : ");
+    console_write(system_monitor_state_name(system_monitor_state()));
+    if (system_monitor_failed_modules()[0] != '\0')
+    {
+        console_write("  (init failed:");
+        console_write(system_monitor_failed_modules());
+        console_write(")");
+    }
+    console_writeln("");
     console_write("uptime            : ");
     print_uptime(systick_get_ms());
     console_write("reset cause       :");
@@ -178,6 +209,56 @@ static cli_result_t cmd_status(int argc, char *argv[])
     console_writeln(system_clock_ok() ? "OK (PLL 48 MHz)" : "FAULT (HSI fallback)");
     console_write_kv("SYSCLK [Hz]       : ", rcc_get_sysclk_hz());
     console_write_kv("PCLK   [Hz]       : ", rcc_get_pclk_hz());
+    console_write_kv("selftest passes   : ", app_tasks_selftest_passes());
+    console_writeln("-- cpu --");
+    {
+        const sched_t *sc = app_tasks_scheduler();
+        uint32_t enabled = 0U, late = 0U;
+        for (uint32_t i = 0U; i < sc->count; i++)
+        {
+            const sched_task_t *t = sched_get(sc, i);
+            if (t->enabled) { enabled++; }
+            late += t->late_count;
+        }
+        console_write("tasks             : ");
+        console_write_u32(enabled);
+        console_write(" of ");
+        console_write_u32(sc->count);
+        console_write(" enabled, ");
+        console_write_u32(late);
+        console_writeln(" late starts total ('task list')");
+        console_write("load in tasks     : ");
+        print_permille_pct(sched_load_permille(sc));
+        console_writeln(" (last 1 s)");
+    }
+    console_write("idle sleep (WFI)  : ");
+    if (system_monitor_idle_enabled())
+    {
+        print_permille_pct(system_monitor_sleep_permille());
+        console_write(" of time asleep, ");
+        console_write_u32(system_monitor_wakeups_per_s());
+        console_writeln(" wake-ups/s");
+    }
+    else
+    {
+        console_writeln("off");
+    }
+    console_writeln("-- analog --");
+    {
+        analog_readings_t ar;
+        if (analog_measure(&ar) == FW_OK)
+        {
+            console_write("VDDA / die temp   : ");
+            console_write_u32(ar.vdda_mv);
+            console_write(" mV / ~");
+            console_write_centi(ar.temp_centi_c);
+            console_writeln(" C");
+        }
+        else
+        {
+            console_writeln("VDDA / die temp   : unavailable");
+        }
+    }
     console_writeln("-- io --");
     console_write("LED               : ");
     console_write(led_control_is_on() ? "lit, mode " : "dark, mode ");
@@ -392,23 +473,6 @@ static cli_result_t cmd_pwm(int argc, char *argv[])
     return CLI_ERR_USAGE;
 }
 
-/* Right-aligned number in a column of @p width characters. */
-static void print_u32_right(uint32_t value, uint32_t width)
-{
-    char buf[FMT_U32_DEC_MAX_LEN + 1U];
-    const size_t n = fmt_u32_dec(buf, sizeof(buf), value);
-    for (uint32_t i = (uint32_t)n; i < width; i++) { console_put_char(' '); }
-    console_write(buf);
-}
-
-static void print_permille_pct(uint32_t permille)
-{
-    console_write_u32(permille / 10U);
-    console_put_char('.');
-    console_write_u32(permille % 10U);
-    console_write(" %");
-}
-
 /* Case-insensitive task lookup (the scheduler compares exactly). */
 static bool find_task(const sched_t *s, const char *name, uint32_t *id)
 {
@@ -509,6 +573,39 @@ static cli_result_t cmd_task(int argc, char *argv[])
         return CLI_OK;
     }
     return CLI_ERR_USAGE;
+}
+
+static cli_result_t cmd_sleep(int argc, char *argv[])
+{
+    sleep_result_t r;
+    (void)argv;
+    if (argc != 1) { return CLI_ERR_USAGE; }
+
+    console_writeln("Entering Sleep mode (core stopped, peripherals running).");
+    console_writeln("Press B1 or any key to wake up...");
+    (void)usart_flush(USART2);                  /* let the text leave first */
+
+    system_monitor_sleep_until_wake(&r);
+
+    console_write("Woke up by ");
+    console_write((r.reason == WAKE_BUTTON) ? "B1 (EXTI interrupt)" : "UART RX interrupt");
+    console_write(" after ");
+    console_write_u32(r.duration_ms);
+    console_write(" ms; WFI returned ");
+    console_write_u32(r.wakeups);
+    console_writeln(" times (mostly the 1 ms SysTick).");
+    return CLI_OK;
+}
+
+static cli_result_t cmd_idle(int argc, char *argv[])
+{
+    if (argc != 2) { return CLI_ERR_USAGE; }
+    if (cli_streq_nocase(argv[1], "on"))       { system_monitor_idle_enable(true); }
+    else if (cli_streq_nocase(argv[1], "off")) { system_monitor_idle_enable(false); }
+    else                                       { return CLI_ERR_USAGE; }
+    console_writeln(system_monitor_idle_enabled() ? "idle sleep: on (WFI after each scheduler pass)"
+                                                  : "idle sleep: off (busy main loop)");
+    return CLI_OK;
 }
 
 static cli_result_t cmd_rxpause(int argc, char *argv[])

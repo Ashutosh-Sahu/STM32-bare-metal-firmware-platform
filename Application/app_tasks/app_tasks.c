@@ -13,11 +13,12 @@
 #include "led_control.h"
 #include "cli.h"
 #include "analog.h"
+#include "time_utils.h"
+#include "system_monitor.h"
 
 #define TIM6_PERIOD_US              500000U
 #define TIM6_NVIC_PRIORITY          1U
 #define CROSSCHECK_WINDOW_MS        10000U
-#define CROSSCHECK_EXPECTED         (CROSSCHECK_WINDOW_MS / (TIM6_PERIOD_US / 1000U))
 #define CROSSCHECK_TOLERANCE        1U
 #define CLI_PERIOD_MS               2U
 #define ADCWATCH_DEFAULT_MS         1000U
@@ -25,6 +26,8 @@
 static sched_t       s_sched;
 static volatile bool s_tim6_event = false;      /* TIM6 ISR sets, led task clears */
 static uint32_t      s_crosscheck_base;
+static uint32_t      s_crosscheck_ms;
+static uint32_t      s_selftest_passes = 0U;
 
 /* TIM6 ISR context: just raise a flag. */
 static void on_tim6_period(void)
@@ -60,27 +63,36 @@ static void task_led(uint32_t now_ms)
 
 static void task_selftest(uint32_t now_ms)
 {
-    (void)now_ms;
-    const uint32_t count = timer_periodic_get_count();
-    const uint32_t delta = count - s_crosscheck_base;
+    const uint32_t count   = timer_periodic_get_count();
+    const uint32_t events  = count - s_crosscheck_base;
+    const uint32_t elapsed = time_elapsed_ms(now_ms, s_crosscheck_ms);
     s_crosscheck_base = count;
+    s_crosscheck_ms   = now_ms;
 
-    if ((delta + CROSSCHECK_TOLERANCE < CROSSCHECK_EXPECTED) ||
-        (delta > CROSSCHECK_EXPECTED + CROSSCHECK_TOLERANCE))
+    /* Expected count comes from the time that ACTUALLY passed, so a check
+     * that runs late (e.g. tasks paused by 'sleep') is not a false alarm. */
+    if (!time_rate_ok(events, elapsed, TIM6_PERIOD_US / 1000U, CROSSCHECK_TOLERANCE))
     {
         /* Two timer peripherals disagree: the timebase cannot be trusted.
          * Stop in a visible, safe state (LD2 solid ON). */
+        system_monitor_set_fault();
         timer_periodic_stop();
         gpio_write(BOARD_LED_PORT, BOARD_LED_PIN, true);
-        console_write("\r\n[SELFTEST FAIL] TIM6 events in 10 s: ");
-        console_write_u32(delta);
-        console_write(" (expected ");
-        console_write_u32(CROSSCHECK_EXPECTED);
-        console_writeln(")");
+        console_write("\r\n[SELFTEST FAIL] TIM6 events: ");
+        console_write_u32(events);
+        console_write(" in ");
+        console_write_u32(elapsed);
+        console_writeln(" ms (period 500 ms)");
         for (;;)
         {
         }
     }
+    s_selftest_passes++;
+}
+
+uint32_t app_tasks_selftest_passes(void)
+{
+    return s_selftest_passes;
 }
 
 static void task_adcwatch(uint32_t now_ms)
@@ -117,6 +129,7 @@ fw_status_t app_tasks_init(uint32_t now_ms)
     }
     timer_periodic_start();
     s_crosscheck_base = timer_periodic_get_count();
+    s_crosscheck_ms   = now_ms;
 
     st = sched_init(&s_sched, systick_get_us);
 
