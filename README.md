@@ -15,7 +15,7 @@ the ST-LINK USB cable. No extra hardware is needed.
 | **Code size** | about 9.7 KB of 64 KB Flash, about 1.6 KB of 8 KB RAM |
 | **Host unit tests** | 34 tests (ring buffer, debounce, CLI parser, scheduler), run with AddressSanitizer + UBSan |
 | **Build** | `-Wall -Wextra -Werror`, 0 warnings; cppcheck: 0 findings |
-| **Hardware test** | see [checklist](Tests/hardware_tests/HARDWARE_CHECKLIST.md) |
+| **Hardware test** | 24/24 checklist steps passed on the board ([checklist](Tests/hardware_tests/HARDWARE_CHECKLIST.md)) |
 
 > This is the simplified edition (v2.0.0). A larger version with a HardFault
 > handler, watchdog, stack measurement and automated hardware tests is kept on

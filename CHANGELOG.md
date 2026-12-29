@@ -21,6 +21,7 @@ unchanged on the `full-version` branch.
 - PWM range is now 20 Hz to 20 kHz.
 - Documentation reduced to the README and a short hardware checklist.
 - Host tests: 34 tests in 4 suites.
+- Hardware: all 24 checklist steps passed on the NUCLEO-F030R8.
 
 ## [1.0.0] - 2026-12-14
 
