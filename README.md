@@ -17,9 +17,7 @@ the ST-LINK USB cable. No extra hardware is needed.
 | **Build** | `-Wall -Wextra -Werror`, 0 warnings; cppcheck: 0 findings |
 | **Hardware test** | 24/24 checklist steps passed on the board ([checklist](Tests/hardware_tests/HARDWARE_CHECKLIST.md)) |
 
-> This is the simplified edition (v2.0.0). A larger version with a HardFault
-> handler, watchdog, stack measurement and automated hardware tests is kept on
-> the [`full-version`](../../tree/full-version) branch.
+
 
 ---
 
