@@ -1,25 +1,21 @@
 /**
  * @file    system_init.h
- * @brief   Board bring-up sequence run once at the start of main().
+ * @brief   Board bring-up run once at the start of main().
  */
 #ifndef SYSTEM_INIT_H
 #define SYSTEM_INIT_H
 
 #include <stdbool.h>
-#include <stdint.h>
 #include "fw_status.h"
 
 /**
- * @brief  Configure clocks (48 MHz) and on-board GPIO.
- * @return FW_OK if every step succeeded. If the clock setup fails the
- *         system keeps running from HSI 8 MHz; see system_clock_ok().
+ * @brief  Switch the clock to 48 MHz and configure the LED pin (PA5).
+ * @return FW_OK on success. If the clock setup fails the MCU keeps
+ *         running from the 8 MHz HSI and an error code is returned.
  */
 fw_status_t system_init(void);
 
-/** @brief  True when SYSCLK was confirmed to be 48 MHz from the PLL. */
+/** @brief  True when the system clock was confirmed to be 48 MHz. */
 bool system_clock_ok(void);
-
-/** @brief  Reset-cause flags (RCC_CSR bits) captured at the start of system_init(). */
-uint32_t system_reset_flags(void);
 
 #endif /* SYSTEM_INIT_H */

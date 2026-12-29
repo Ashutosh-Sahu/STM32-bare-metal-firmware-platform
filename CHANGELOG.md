@@ -3,6 +3,25 @@
 All notable changes, newest first. Versions follow semantic versioning;
 0.x versions correspond to the daily development milestones.
 
+## [2.0.0] - 2026-12-29: simplified edition
+
+The code base was made smaller and easier to follow. The 1.0.0 code is
+unchanged on the `full-version` branch.
+
+- Removed: HardFault capture, watchdog, stack measurement, system state
+  monitor, scheduler timing statistics and CPU load, ADC pull-up/down
+  self-test, LED PWM mirror, automated hardware-in-the-loop script, and the
+  commands `fault`, `idle`, `rxpause`, `adc selftest|watch`, `task period|reset`,
+  `pwm led`, `led fast`.
+- Simplified: TIM6 and TIM3 use fixed prescalers (1 kHz and 1 MHz counter
+  clocks) instead of a PSC/ARR search; the baud rate is one formula inside the
+  USART driver (USART2 only); the scheduler keeps only period, enable flag
+  and run count; temperature maths uses 32-bit integers; one CLI parser
+  module instead of three; number printing moved into the console.
+- PWM range is now 20 Hz to 20 kHz.
+- Documentation reduced to the README and a short hardware checklist.
+- Host tests: 34 tests in 4 suites.
+
 ## [1.0.0] - 2026-12-14
 
 First release, validated on the NUCLEO-F030R8 with the automated

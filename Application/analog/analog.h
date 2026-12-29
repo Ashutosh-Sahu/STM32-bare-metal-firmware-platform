@@ -1,48 +1,39 @@
 /**
  * @file    analog.h
- * @brief   Board-level analog measurements: VDDA, die temperature, PA0 (A0).
+ * @brief   Analog measurements: supply voltage VDDA, chip temperature, A0.
+ *
+ * VDDA (supply voltage): the chip has a fixed internal reference VREFINT
+ * (about 1.2 V). ST measured it at the factory with VDDA = 3.3 V and stored
+ * the result (VREFINT_CAL). If VDDA is different, the reading changes in
+ * the opposite direction, so:
+ *        VDDA = 3300 mV * VREFINT_CAL / vrefint_raw
+ *
+ * A0 voltage:  mV = raw * VDDA / 4095    (12-bit ADC, full scale = VDDA)
+ *
+ * Temperature (approximate, about +/- 5 C): ST stored the sensor reading
+ * at 30 C (TS_CAL1). The sensor changes by about 4.3 mV per degree C,
+ * which is 5.336 ADC counts per degree at 3.3 V:
+ *        T = 30 + (TS_CAL1 - reading_scaled_to_3V3) / 5.336
+ * (the sensor voltage goes DOWN when the chip gets warmer).
  */
 #ifndef ANALOG_H
 #define ANALOG_H
 
-#include <stdbool.h>
 #include <stdint.h>
 #include "fw_status.h"
 
-#define ANALOG_AVG_SAMPLES      16U     /* ~16 x 21 us per channel */
-#define ANALOG_PA0_CHANNEL      0U      /* PA0 = ADC_IN0 = Arduino A0 */
-
 typedef struct
 {
-    uint16_t vrefint_raw;
-    uint16_t vrefint_cal;       /* factory */
-    uint32_t vdda_mv;
-    uint16_t temp_raw;
-    uint16_t ts_cal1;           /* factory */
-    int32_t  temp_centi_c;      /* approximate, see adc_conv.h */
-    uint16_t pa0_raw;
-    uint32_t pa0_mv;
+    uint32_t vdda_mv;       /* supply voltage            */
+    int32_t  temp_c;        /* chip temperature, approx. */
+    uint16_t a0_raw;        /* A0 (PA0), 0..4095         */
+    uint32_t a0_mv;         /* A0 in millivolts          */
 } analog_readings_t;
 
-typedef struct
-{
-    uint16_t pulldown_raw;      /* PA0 with internal pull-down */
-    uint16_t pullup_raw;        /* PA0 with internal pull-up   */
-    bool     passed;
-} analog_selftest_t;
-
-/** @brief  Put PA0 in analog mode and initialise the ADC. */
+/** @brief  Put PA0 in analog mode and start the ADC. */
 fw_status_t analog_init(void);
 
-/** @brief  Measure all channels (blocking, roughly 1 ms in total). */
-fw_status_t analog_measure(analog_readings_t *out);
-
-/**
- * @brief  Wire-free ADC self-test on PA0: read the pin while the internal
- *         pull-down and then the pull-up drive it (GPIO input mode), then
- *         restore analog mode. Expects near 0 and near full scale.
- *         Only meaningful with nothing connected to A0.
- */
-fw_status_t analog_pa0_selftest(analog_selftest_t *out);
+/** @brief  Measure everything (blocking, about 1 ms). */
+fw_status_t analog_read(analog_readings_t *out);
 
 #endif /* ANALOG_H */

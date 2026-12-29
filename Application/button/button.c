@@ -1,6 +1,6 @@
 /**
  * @file    button.c
- * @brief   User button B1 implementation (see button.h).
+ * @brief   User button B1 (see button.h).
  */
 #include "button.h"
 #include "board.h"
@@ -8,79 +8,65 @@
 #include "exti.h"
 #include "debounce.h"
 
-/* EXTI below the SysTick timebase (0): timestamps stay accurate. */
-#define BUTTON_EXTI_PRIORITY    2U
+#define BUTTON_IRQ_PRIORITY     2U
 
-/* Shared with the ISR. Each is a single 32-bit (or byte) access on
- * Cortex-M0, written by one context only (see comments). */
-static volatile bool     s_activity   = false;  /* ISR sets, main clears. */
-static volatile uint32_t s_edge_count = 0U;     /* ISR writes, main reads. */
+/* Shared with the interrupt, so volatile. */
+static volatile bool     s_activity   = false;  /* interrupt sets, main loop clears */
+static volatile uint32_t s_edge_count = 0U;
 
-/* Main-loop only. */
 static debounce_t s_debounce;
 static uint32_t   s_press_count = 0U;
 
-static bool button_raw_pressed(void)
+/* B1 pulls PC13 to ground, so the pin reads 0 while the button is pressed. */
+static bool button_is_down(void)
 {
-    const bool level = gpio_read(BOARD_BUTTON_PORT, BOARD_BUTTON_PIN);
-#if BOARD_BUTTON_ACTIVE_LOW
-    return !level;
-#else
-    return level;
-#endif
+    return !gpio_read(BOARD_BUTTON_PORT, BOARD_BUTTON_PIN);
 }
 
-/* Interrupt context: keep it minimal. */
-static void button_exti_callback(uint8_t line)
+/* Interrupt context: keep it tiny. */
+static void on_button_edge(void)
 {
-    (void)line;
     s_edge_count++;
     s_activity = true;
 }
 
 fw_status_t button_init(uint32_t now_ms)
 {
+    /* No internal pull-up needed: the Nucleo board has one on PC13. */
     const gpio_config_t cfg = {
-        .mode  = GPIO_MODE_INPUT,
-        .otype = GPIO_OTYPE_PUSHPULL,   /* unused for inputs */
-        .speed = GPIO_SPEED_LOW,        /* unused for inputs */
-        .pull  = GPIO_PULL_NONE,        /* board has an external pull-up */
-        .af    = 0U
+        .mode = GPIO_MODE_INPUT, .otype = GPIO_OTYPE_PUSHPULL,
+        .speed = GPIO_SPEED_LOW, .pull = GPIO_PULL_NONE, .af = 0U
     };
 
-    fw_status_t st = gpio_init(BOARD_BUTTON_PORT, BOARD_BUTTON_PIN, &cfg);
+    const fw_status_t st = gpio_init(BOARD_BUTTON_PORT, BOARD_BUTTON_PIN, &cfg);
     if (st != FW_OK)
     {
         return st;
     }
-
-    debounce_init(&s_debounce, button_raw_pressed(), BUTTON_DEBOUNCE_MS, now_ms);
+    debounce_init(&s_debounce, button_is_down(), BUTTON_DEBOUNCE_MS, now_ms);
 
     return exti_gpio_config(BOARD_BUTTON_PORT, BOARD_BUTTON_PIN, EXTI_TRIGGER_BOTH,
-                            button_exti_callback, BUTTON_EXTI_PRIORITY);
+                            on_button_edge, BUTTON_IRQ_PRIORITY);
 }
 
-button_event_t button_process(uint32_t now_ms)
+bool button_process(uint32_t now_ms)
 {
+    /* Nothing happened and nothing is settling: skip. */
     if (!s_activity && !debounce_is_settling(&s_debounce))
     {
-        return BUTTON_EVENT_NONE;           /* Idle: nothing to do. */
+        return false;
     }
 
-    /* Clear the flag BEFORE sampling: an edge after the sample sets it
-     * again, so the next call looks at the pin once more. */
+    /* Clear the flag BEFORE reading the pin. An edge after the read sets
+     * it again, so that edge is looked at next time and never missed. */
     s_activity = false;
 
-    switch (debounce_update(&s_debounce, button_raw_pressed(), now_ms))
+    if (debounce_update(&s_debounce, button_is_down(), now_ms) == DEBOUNCE_EVT_PRESSED)
     {
-        case DEBOUNCE_EVT_PRESSED:
-            s_press_count++;
-            return BUTTON_EVENT_PRESSED;
-        case DEBOUNCE_EVT_RELEASED:
-            return BUTTON_EVENT_RELEASED;
-        default:
-            return BUTTON_EVENT_NONE;
+        s_press_count++;
+        return true;
     }
+    return false;
 }
 
 uint32_t button_get_press_count(void)
@@ -91,9 +77,4 @@ uint32_t button_get_press_count(void)
 uint32_t button_get_edge_count(void)
 {
     return s_edge_count;
-}
-
-bool button_is_pressed(void)
-{
-    return debounce_is_active(&s_debounce);
 }

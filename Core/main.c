@@ -1,27 +1,22 @@
 /**
  * @file    main.c
- * @brief   Application entry point.
+ * @brief   Program start: set up the board, then run the scheduler forever.
  *
- * Milestone 11 (Day 11): system diagnostics and Sleep mode. After
- * initialisation the main loop runs one scheduler pass and then sleeps
- * (WFI) until the next interrupt - at the latest the 1 ms SysTick. All
- * work happens in tasks (app_tasks.c); interrupts only set flags, count,
- * or buffer UART data.
+ * Start-up order
+ *   1. Clock to 48 MHz and LED pin          (system_init)
+ *   2. SysTick 1 ms tick                    (systick_init)
+ *   3. UART console 115200 baud             (console_init)
+ *   4. Button, ADC, PWM
+ *   5. Welcome text and CLI prompt
+ *   6. TIM6 500 ms interrupt, scheduler tasks, main loop
  *
- *   Boot sequence:
- *     1. system_init   clocks (48 MHz), LED pin, reset-cause capture
- *     2. SysTick       1 ms timebase
- *     3. console       USART2 115200 8N1 + interrupt RX buffer
- *     4. peripherals   button/EXTI, LED modes, ADC, PWM
- *     5. banner + CLI prompt
- *     6. app tasks     TIM6 + scheduler task table (last, so no task
- *                      starts "late"), then the scheduler loop forever
+ * Tasks (run by the scheduler, in this order of priority):
+ *   cli     every 2 ms   read typed characters and run commands
+ *   button  every 5 ms   debounce B1; a press toggles the LED
+ *   led     every 10 ms  blink LD2 when TIM6 says 500 ms have passed
  *
- *   Robustness (Day 12): HardFaults are captured (fault.c) and reported
- *   after the automatic reset; an independent watchdog (~2 s) resets the
- *   MCU if the main loop ever stops completing scheduler passes.
- *
- *   Clock fault (no 48 MHz): LD2 blinks at 5 Hz and nothing else runs.
+ * Interrupts never do real work: they only count, set a flag, or store a
+ * received byte. The tasks in the main loop do the work.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -29,68 +24,70 @@
 #include "board.h"
 #include "version.h"
 #include "system_init.h"
-#include "rcc.h"
 #include "gpio.h"
 #include "systick.h"
-#include "button.h"
+#include "tim6.h"
+#include "pwm.h"
 #include "console.h"
+#include "button.h"
 #include "led_control.h"
 #include "analog.h"
-#include "pwm_control.h"
-#include "app_tasks.h"
-#include "system_monitor.h"
-#include "fault.h"
-#include "iwdg.h"
+#include "scheduler.h"
 #include "cli.h"
-#include "soft_timer.h"
 
-#define TICK_HZ                     1000U
-#define FAULT_BLINK_HALF_PERIOD_MS  100U
+#define LED_BLINK_HALF_PERIOD_MS    500U    /* toggle every 500 ms = 1 Hz blink */
+#define TIM6_IRQ_PRIORITY           1U
 
-static void fault_blink_forever(void)
+/* Set by the TIM6 interrupt, cleared by the led task. */
+static volatile bool s_tim6_event = false;
+
+static void on_tim6(void)
 {
-    soft_timer_t blink;
-    soft_timer_start(&blink, systick_get_ms(), FAULT_BLINK_HALF_PERIOD_MS, SOFT_TIMER_PERIODIC);
-    for (;;)
+    s_tim6_event = true;
+}
+
+/* ---- tasks ---------------------------------------------------------- */
+
+static void task_cli(uint32_t now_ms)
+{
+    cli_service(now_ms);
+}
+
+static void task_button(uint32_t now_ms)
+{
+    if (button_process(now_ms))
     {
-        if (soft_timer_expired(&blink, systick_get_ms()))
-        {
-            gpio_toggle(BOARD_LED_PORT, BOARD_LED_PIN);
-        }
+        led_control_toggle();
+        cli_print_event("[B1] press #", button_get_press_count());
     }
 }
 
-static void print_banner(void)
+static void task_led(uint32_t now_ms)
 {
-    console_writeln("");
-    console_writeln("==================================================");
-    console_write(FW_NAME);
-    console_write(" v");
-    console_writeln(FW_VERSION_STRING);
-    console_writeln(FW_TARGET);
-    console_writeln("==================================================");
-    console_write("Reset flags (RCC_CSR): ");
-    console_write_hex(system_reset_flags());
-    console_writeln("  - decoded by 'status'");
-    console_write_kv("SYSCLK [Hz]: ", rcc_get_sysclk_hz());
-    if ((system_reset_flags() & RCC_CSR_IWDGRSTF) != 0U)
+    (void)now_ms;
+    if (s_tim6_event)
     {
-        console_writeln("[!] previous run was reset by the WATCHDOG (main loop stalled)");
+        s_tim6_event = false;
+        led_control_blink_tick();
     }
-    if (fault_has_record())
+}
+
+/* ---- start-up --------------------------------------------------------- */
+
+/* Something basic failed: blink LD2 fast forever so it is visible. */
+static void error_blink_forever(void)
+{
+    for (;;)
     {
-        const fault_record_t *f = fault_get_record();
-        console_write("[!] previous run ended in a HARDFAULT at PC=");
-        console_write_hex(f->pc);
-        console_write(" LR=");
-        console_write_hex(f->lr);
-        console_writeln("  - see 'fault'");
+        gpio_toggle(BOARD_LED_PORT, BOARD_LED_PIN);
+        for (volatile uint32_t i = 0U; i < 200000U; i++)
+        {
+        }
     }
 }
 
 static void warn_if_failed(fw_status_t st, const char *what)
 {
-    system_monitor_report_init(what, st);
     if (st != FW_OK)
     {
         console_write("[WARN] ");
@@ -101,50 +98,49 @@ static void warn_if_failed(fw_status_t st, const char *what)
 
 int main(void)
 {
-    stack_paint();                              /* first: measure all later stack use */
-    fault_init();                               /* pick up a HardFault record, if any */
     (void)system_init();
-    (void)systick_init(SystemCoreClock, TICK_HZ);
-
     if (!system_clock_ok())
     {
-        fault_blink_forever();                  /* UART baud would be wrong too */
+        error_blink_forever();          /* wrong clock = wrong UART baud rate */
     }
-    if (console_init() != FW_OK)
+    if ((systick_init(SystemCoreClock) != FW_OK) || (console_init() != FW_OK))
     {
-        fault_blink_forever();
+        error_blink_forever();
     }
 
-    system_monitor_init();
-    const fw_status_t btn_st = button_init(systick_get_ms());
-    led_control_init();
-    const fw_status_t adc_st = analog_init();
-    const fw_status_t pwm_st = pwm_control_init();
+    const fw_status_t button_st = button_init(systick_get_ms());
+    const fw_status_t adc_st    = analog_init();
+    const fw_status_t pwm_st    = pwm_init();
 
-    print_banner();
-    warn_if_failed(btn_st, "button");
+    console_writeln("");
+    console_writeln("==============================================");
+    console_write(FW_NAME);
+    console_write(" v");
+    console_writeln(FW_VERSION_STRING);
+    console_writeln(FW_TARGET);
+    console_writeln("==============================================");
+    warn_if_failed(button_st, "button");
     warn_if_failed(adc_st, "ADC");
     warn_if_failed(pwm_st, "PWM");
     cli_init();
 
-    /* Register the tasks LAST, immediately before the scheduler loop. The
-     * banner above takes ~35 ms of blocking UART TX; registering earlier
-     * would make the first run of every short-period task "late". */
-    if (app_tasks_init(systick_get_ms()) != FW_OK)
-    {
-        console_writeln("[ERROR] scheduler / TIM6 init failed");
-        fault_blink_forever();
-    }
-    led_control_set_mode(LED_MODE_BLINK, systick_get_ms());
+    /* Start timing last, right before the loop. */
+    warn_if_failed(tim6_start_periodic(LED_BLINK_HALF_PERIOD_MS, on_tim6, TIM6_IRQ_PRIORITY),
+                   "TIM6");
+    led_control_set_mode(LED_MODE_BLINK);
 
-    /* Watchdog last: from here on the main loop must keep running. */
-    warn_if_failed(iwdg_start(), "watchdog");
-    system_monitor_set_running();
+    const uint32_t now = systick_get_ms();
+    sched_init();
+    (void)sched_add("cli",    task_cli,    2U,  now);
+    (void)sched_add("button", task_button, 5U,  now);
+    (void)sched_add("led",    task_led,    10U, now);
 
     for (;;)
     {
-        app_tasks_run(systick_get_ms());
-        iwdg_refresh();                     /* proves a full scheduler pass ran */
-        system_monitor_idle();              /* WFI until the next interrupt */
+        (void)sched_run(systick_get_ms());
+
+        /* Nothing to do until the next interrupt: stop the CPU clock to save
+         * power. Any interrupt wakes it (SysTick at the latest after 1 ms). */
+        __WFI();
     }
 }

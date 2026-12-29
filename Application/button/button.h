@@ -1,16 +1,14 @@
 /**
  * @file    button.h
- * @brief   User button B1: interrupt-flagged, debounced in the main loop.
+ * @brief   User button B1 (PC13): interrupt + debounce.
  *
- * Design:
- *  - EXTI fires on both edges of PC13. The ISR only counts the raw edge and
- *    sets an "activity" flag (a few instructions, no timing logic).
- *  - button_process(), called from the main loop, samples the pin and feeds
- *    the time-based debouncer whenever there is activity or a change is
- *    still settling. Press counting happens here, in thread context.
+ *  - The EXTI interrupt fires on both edges of PC13. The handler only
+ *    counts the edge and sets a flag (no delays inside an interrupt).
+ *  - button_process(), called by a scheduler task, reads the pin and
+ *    feeds the debouncer. A press is accepted only after the pin has
+ *    been stable for 30 ms, so contact bounce is not counted.
  *
- * Comparing button_get_press_count() with button_get_edge_count() shows how
- * much contact bounce the EXTI line saw.
+ * Comparing presses with raw edges shows how much the button bounced.
  */
 #ifndef BUTTON_H
 #define BUTTON_H
@@ -21,26 +19,16 @@
 
 #define BUTTON_DEBOUNCE_MS      30U
 
-typedef enum
-{
-    BUTTON_EVENT_NONE = 0,
-    BUTTON_EVENT_PRESSED,
-    BUTTON_EVENT_RELEASED
-} button_event_t;
-
-/** @brief  Configure PC13 as input, arm EXTI on both edges. */
+/** @brief  Configure PC13 as input and enable its EXTI interrupt. */
 fw_status_t button_init(uint32_t now_ms);
 
-/** @brief  Run the debouncer. Call often from the main loop (non-blocking). */
-button_event_t button_process(uint32_t now_ms);
+/** @brief  Run the debouncer. @return true once for every new press. */
+bool button_process(uint32_t now_ms);
 
-/** @brief  Debounced presses since init. */
+/** @brief  Debounced presses since start. */
 uint32_t button_get_press_count(void);
 
-/** @brief  Raw EXTI edges since init (includes bounce). */
+/** @brief  Raw edges seen by the interrupt (includes bounce). */
 uint32_t button_get_edge_count(void);
-
-/** @brief  Current debounced state. */
-bool button_is_pressed(void);
 
 #endif /* BUTTON_H */

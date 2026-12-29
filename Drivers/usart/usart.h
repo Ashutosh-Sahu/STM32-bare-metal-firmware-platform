@@ -1,79 +1,42 @@
 /**
  * @file    usart.h
- * @brief   Register-level USART driver for STM32F030x8 (USART1, USART2).
+ * @brief   USART2 driver: 8N1, polled transmit, interrupt-driven receive.
  *
- * Frame format: 8 data bits, no parity, 1 stop bit (8N1), 16x oversampling.
- * Kernel clock: PCLK for both instances (USART1SW is left at its reset
- * value "PCLK"; USART2 has no clock selector on this device). RM0360,
- * "Universal synchronous asynchronous receiver transmitter (USART)".
+ * USART2 is connected to the ST-LINK, which shows it on the PC as a
+ * virtual COM port. Pins PA2 (TX) and PA3 (RX) are set up by the caller.
  *
- * This driver only touches the USART peripheral. Pin muxing (GPIO AF) is
- * board-specific and is done by the caller before usart_init().
+ * Receive: every byte raises the USART2 interrupt. The handler moves the
+ * byte from RDR into a ring buffer, and the main loop reads it from there
+ * later. So no byte is lost while the main loop is busy for a moment.
  *
- * TX is polled. RX can be polled, or interrupt-driven into a ring buffer
- * (usart_rx_irq_enable): the ISR moves each byte from RDR into the buffer
- * and usart_read_byte() then pops from the buffer instead of reading RDR.
+ * Baud rate: BRR = clock / baud, rounded. 48 MHz / 115200 = 416.67 -> 417,
+ * giving 115108 baud (0.08 % error; UART tolerates about 2 %).
  */
 #ifndef USART_H
 #define USART_H
 
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
-#include "stm32f0xx.h"
 #include "fw_status.h"
 #include "ring_buffer.h"
 
-/** Receive-error counters, updated whenever the driver sees an error flag. */
-typedef struct
-{
-    uint32_t overrun;   /**< ORE: a byte arrived before the previous one was read. */
-    uint32_t framing;   /**< FE: stop bit missing (baud mismatch, noise, break).   */
-    uint32_t noise;     /**< NE: samples within a bit disagreed.                   */
-    uint32_t parity;    /**< PE: parity mismatch (only if parity is enabled).      */
-} usart_errors_t;
-
 /**
- * @brief  Enable the clock and configure 8N1 at @p baud, TX and RX enabled.
- * @return FW_ERR_PARAM for an unsupported instance or an unreachable baud.
+ * @brief  Set up USART2 at @p baud, 8N1, with RX interrupt into @p rx_buffer.
+ * @param  rx_buffer  An initialised ring buffer that lives forever.
+ * @param  priority   NVIC priority 0 (most urgent) .. 3.
  */
-fw_status_t usart_init(USART_TypeDef *usart, uint32_t baud);
+fw_status_t usart2_init(uint32_t baud, ring_buffer_t *rx_buffer, uint8_t priority);
 
-/** @brief  Baud rate actually produced after rounding BRR. */
-uint32_t usart_get_actual_baud(const USART_TypeDef *usart);
+/** @brief  Send one byte (waits until the transmit register is free). */
+void usart2_write_byte(uint8_t byte);
 
-/** @brief  Send one byte (waits for TXE, bounded by a timeout). */
-fw_status_t usart_write_byte(USART_TypeDef *usart, uint8_t byte);
+/** @brief  Send a text string. */
+void usart2_write_str(const char *str);
 
-/** @brief  Send @p len bytes. Stops at the first error. */
-fw_status_t usart_write(USART_TypeDef *usart, const uint8_t *data, size_t len);
+/** @brief  Wait until the last byte has completely left the pin. */
+void usart2_flush(void);
 
-/** @brief  Send a NUL-terminated string. */
-fw_status_t usart_write_str(USART_TypeDef *usart, const char *str);
-
-/** @brief  Wait until the last byte has left the shift register (TC). */
-fw_status_t usart_flush(const USART_TypeDef *usart);
-
-/**
- * @brief  Non-blocking receive. Also detects, counts and clears RX errors.
- * @return true and stores the byte if one was available.
- */
-bool usart_read_byte(USART_TypeDef *usart, uint8_t *byte);
-
-/**
- * @brief  Switch RX to interrupt mode: every received byte is pushed into
- *         @p rx_buffer by the USART ISR. Bytes that arrive while the
- *         buffer is full are dropped and counted (rb_overflow_count).
- * @param  rx_buffer      Initialised ring buffer; must outlive the USART.
- * @param  nvic_priority  0 (most urgent) .. 3.
- */
-fw_status_t usart_rx_irq_enable(USART_TypeDef *usart, ring_buffer_t *rx_buffer,
-                                uint8_t nvic_priority);
-
-/** @brief  Back to polled RX: disable the RX interrupt (buffer is kept). */
-void usart_rx_irq_disable(USART_TypeDef *usart);
-
-/** @brief  Copy of the error counters for @p usart (zeros if unsupported). */
-usart_errors_t usart_get_errors(const USART_TypeDef *usart);
+/** @brief  Get one received byte from the buffer. False if none is waiting. */
+bool usart2_read_byte(uint8_t *byte);
 
 #endif /* USART_H */

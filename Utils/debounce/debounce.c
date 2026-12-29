@@ -3,7 +3,6 @@
  * @brief   Time-based switch debouncer implementation (see debounce.h).
  */
 #include "debounce.h"
-#include "time_utils.h"
 
 void debounce_init(debounce_t *db, bool initial_active, uint32_t stable_ms, uint32_t now_ms)
 {
@@ -32,8 +31,9 @@ debounce_event_t debounce_update(debounce_t *db, bool raw_active, uint32_t now_m
         return DEBOUNCE_EVT_NONE;
     }
 
+    /* (now - since) is unsigned, so it stays correct when the ms counter wraps. */
     if ((db->candidate_active != db->stable_active) &&
-        time_has_elapsed(now_ms, db->candidate_since_ms, db->stable_ms))
+        ((now_ms - db->candidate_since_ms) >= db->stable_ms))
     {
         db->stable_active = db->candidate_active;
         return db->stable_active ? DEBOUNCE_EVT_PRESSED : DEBOUNCE_EVT_RELEASED;

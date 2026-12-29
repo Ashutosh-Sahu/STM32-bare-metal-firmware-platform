@@ -1,23 +1,22 @@
 /**
  * @file    console.c
- * @brief   VCP console implementation (see console.h).
+ * @brief   VCP text console (see console.h).
  */
 #include "console.h"
 #include "board.h"
 #include "gpio.h"
 #include "usart.h"
-#include "fmt.h"
 #include "ring_buffer.h"
 
-#define CONSOLE_USART   USART2
+#define RX_IRQ_PRIORITY     1U      /* below SysTick (0), above the button (2) */
 
 static uint8_t       s_rx_storage[CONSOLE_RX_BUFFER_SIZE];
 static ring_buffer_t s_rx_buffer;
 
 fw_status_t console_init(void)
 {
-    /* TX: push-pull AF output. RX: AF input with pull-up so the line idles
-     * high (UART idle level) even if nothing drives it. */
+    /* TX and RX pins in alternate-function mode AF1 = USART2. The pull-up on
+     * RX keeps the line at its idle level (high) if nothing drives it. */
     const gpio_config_t tx_cfg = {
         .mode = GPIO_MODE_AF, .otype = GPIO_OTYPE_PUSHPULL,
         .speed = GPIO_SPEED_MEDIUM, .pull = GPIO_PULL_NONE, .af = BOARD_VCP_AF
@@ -27,14 +26,10 @@ fw_status_t console_init(void)
         .speed = GPIO_SPEED_MEDIUM, .pull = GPIO_PULL_UP, .af = BOARD_VCP_AF
     };
 
-    fw_status_t st = gpio_init(BOARD_VCP_TX_PORT, BOARD_VCP_TX_PIN, &tx_cfg);
+    fw_status_t st = gpio_init(BOARD_VCP_PORT, BOARD_VCP_TX_PIN, &tx_cfg);
     if (st == FW_OK)
     {
-        st = gpio_init(BOARD_VCP_RX_PORT, BOARD_VCP_RX_PIN, &rx_cfg);
-    }
-    if (st == FW_OK)
-    {
-        st = usart_init(CONSOLE_USART, CONSOLE_BAUD);
+        st = gpio_init(BOARD_VCP_PORT, BOARD_VCP_RX_PIN, &rx_cfg);
     }
     if (st == FW_OK)
     {
@@ -42,79 +37,78 @@ fw_status_t console_init(void)
     }
     if (st == FW_OK)
     {
-        st = usart_rx_irq_enable(CONSOLE_USART, &s_rx_buffer, CONSOLE_RX_IRQ_PRIORITY);
+        st = usart2_init(CONSOLE_BAUD, &s_rx_buffer, RX_IRQ_PRIORITY);
     }
-    return st;
-}
-
-console_rx_stats_t console_rx_stats(void)
-{
-    console_rx_stats_t st;
-    st.buffered = rb_count(&s_rx_buffer);
-    st.peak     = rb_peak(&s_rx_buffer);
-    st.dropped  = rb_overflow_count(&s_rx_buffer);
     return st;
 }
 
 void console_write(const char *str)
 {
-    (void)usart_write_str(CONSOLE_USART, str);
+    usart2_write_str(str);
 }
 
 void console_writeln(const char *str)
 {
-    console_write(str);
-    console_write("\r\n");
+    usart2_write_str(str);
+    usart2_write_str("\r\n");
 }
 
 void console_write_u32(uint32_t value)
 {
-    char buf[FMT_U32_DEC_MAX_LEN + 1U];
-    (void)fmt_u32_dec(buf, sizeof(buf), value);
-    console_write(buf);
-}
+    char digits[10];                /* 4294967295 has 10 digits */
+    uint32_t n = 0U;
 
-void console_write_centi(int32_t centi)
-{
-    char frac[3];
-    /* Magnitude without overflow for INT32_MIN. */
-    const uint32_t mag = (centi < 0) ? ((uint32_t)(-(centi + 1)) + 1U) : (uint32_t)centi;
-    if (centi < 0)
+    /* Take digits from the right (value % 10), then print them in reverse. */
+    do
     {
-        console_put_char('-');
-    }
-    console_write_u32(mag / 100U);
-    console_put_char('.');
-    (void)fmt_u32_dec_pad(frac, sizeof(frac), mag % 100U, 2U);
-    console_write(frac);
-}
+        digits[n] = (char)('0' + (value % 10U));
+        n++;
+        value /= 10U;
+    } while (value != 0U);
 
-void console_write_hex(uint32_t value)
-{
-    char buf[FMT_U32_HEX_LEN + 1U];
-    (void)fmt_u32_hex(buf, sizeof(buf), value);
-    console_write(buf);
-}
-
-void console_write_kv(const char *label, uint32_t value)
-{
-    console_write(label);
-    console_write_u32(value);
-    console_write("\r\n");
-}
-
-bool console_read_char(char *c)
-{
-    uint8_t b;
-    if ((c == 0) || !usart_read_byte(CONSOLE_USART, &b))
+    while (n > 0U)
     {
-        return false;
+        n--;
+        usart2_write_byte((uint8_t)digits[n]);
     }
-    *c = (char)b;
-    return true;
+}
+
+void console_write_i32(int32_t value)
+{
+    if (value < 0)
+    {
+        usart2_write_byte('-');
+        /* Negate in unsigned maths so that INT32_MIN also works. */
+        console_write_u32(0U - (uint32_t)value);
+    }
+    else
+    {
+        console_write_u32((uint32_t)value);
+    }
 }
 
 void console_put_char(char c)
 {
-    (void)usart_write_byte(CONSOLE_USART, (uint8_t)c);
+    usart2_write_byte((uint8_t)c);
+}
+
+bool console_read_char(char *c)
+{
+    uint8_t byte;
+    if (!usart2_read_byte(&byte))
+    {
+        return false;
+    }
+    *c = (char)byte;
+    return true;
+}
+
+void console_flush(void)
+{
+    usart2_flush();
+}
+
+uint32_t console_rx_dropped(void)
+{
+    return rb_overflow_count(&s_rx_buffer);
 }

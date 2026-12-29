@@ -22,71 +22,34 @@ LDSCRIPT := Core/linker/STM32F030R8_FLASH.ld
 # ---- Sources ---------------------------------------------------------------
 C_SRCS := \
     Core/main.c \
-    Core/version.c \
     Core/system_init.c \
-    Core/fault.c \
     Drivers/rcc/rcc.c \
     Drivers/gpio/gpio.c \
-    Drivers/systick/systick.c \
     Drivers/exti/exti.c \
-    Drivers/timer/timer_periodic.c \
+    Drivers/systick/systick.c \
+    Drivers/timer/tim6.c \
     Drivers/usart/usart.c \
     Drivers/adc/adc.c \
     Drivers/pwm/pwm.c \
-    Drivers/power/power.c \
-    Drivers/iwdg/iwdg.c \
-    Application/button/button.c \
     Application/console/console.c \
+    Application/button/button.c \
     Application/led_control/led_control.c \
-    Application/cli/cli.c \
     Application/analog/analog.c \
-    Application/pwm_control/pwm_control.c \
     Application/scheduler/scheduler.c \
-    Application/app_tasks/app_tasks.c \
-    Application/system_monitor/system_monitor.c \
-    Utils/debounce/debounce.c \
-    Utils/soft_timer/soft_timer.c \
-    Utils/timer_calc/timer_calc.c \
-    Utils/uart_baud/uart_baud.c \
-    Utils/fmt/fmt.c \
+    Application/cli/cli.c \
     Utils/ring_buffer/ring_buffer.c \
-    Utils/cli_core/cli_line.c \
-    Utils/cli_core/cli_parse.c \
-    Utils/cli_core/cli_dispatch.c \
-    Utils/adc_conv/adc_conv.c
+    Utils/debounce/debounce.c \
+    Utils/cli_parser/cli_parser.c
 
 ASM_SRCS := Core/startup/startup_stm32f030x8.s
 
 INCLUDES := \
     -ICore \
-    -IDrivers/rcc \
-    -IDrivers/gpio \
-    -IDrivers/systick \
-    -IDrivers/exti \
-    -IDrivers/timer \
-    -IDrivers/usart \
-    -IDrivers/adc \
-    -IDrivers/pwm \
-    -IDrivers/power \
-    -IDrivers/iwdg \
-    -IApplication/button \
-    -IApplication/console \
-    -IApplication/led_control \
-    -IApplication/cli \
-    -IApplication/analog \
-    -IApplication/pwm_control \
-    -IApplication/scheduler \
-    -IApplication/app_tasks \
-    -IApplication/system_monitor \
-    -IUtils/time_utils \
-    -IUtils/debounce \
-    -IUtils/soft_timer \
-    -IUtils/timer_calc \
-    -IUtils/uart_baud \
-    -IUtils/fmt \
-    -IUtils/ring_buffer \
-    -IUtils/cli_core \
-    -IUtils/adc_conv \
+    -IDrivers/rcc -IDrivers/gpio -IDrivers/exti -IDrivers/systick \
+    -IDrivers/timer -IDrivers/usart -IDrivers/adc -IDrivers/pwm \
+    -IApplication/console -IApplication/button -IApplication/led_control \
+    -IApplication/analog -IApplication/scheduler -IApplication/cli \
+    -IUtils/ring_buffer -IUtils/debounce -IUtils/cli_parser \
     -IVendor/CMSIS/Core/Include \
     -IVendor/CMSIS/Device/ST/STM32F0xx/Include
 
@@ -106,7 +69,7 @@ OBJS := $(addprefix $(BUILD)/,$(C_SRCS:.c=.o)) $(addprefix $(BUILD)/,$(ASM_SRCS:
 DEPS := $(OBJS:.o=.d)
 
 # ---- Targets ---------------------------------------------------------------
-.PHONY: all size clean test FORCE
+.PHONY: all size clean test
 
 all: $(BUILD)/$(TARGET).elf $(BUILD)/$(TARGET).bin $(BUILD)/$(TARGET).hex size
 
@@ -147,9 +110,5 @@ test:
 
 clean:
 	rm -rf $(BUILD)
-
-# Always recompile the build stamp so 'version' shows the real build time.
-$(BUILD)/Core/version.o: FORCE
-FORCE:
 
 -include $(DEPS)
