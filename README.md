@@ -175,7 +175,7 @@ Flash `build/firmware.elf` with STM32CubeProgrammer or STM32CubeIDE, or copy
 
 - UART transmit with interrupts or DMA, so printing does not block.
 - An I2C driver for the MPU6050 sensor.
-- A watchdog and fault handler (done on the `full-version` branch).
+- A watchdog and a HardFault handler.
 
 ## Repository layout
 
